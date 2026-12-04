@@ -1,5 +1,5 @@
 import type { FilterState, Outlet, ParsedDataset } from '../types/pos';
-import { normalizeItemName } from './menus';
+import { menuItemNames, normalizeItemName } from './menus';
 
 export interface MenuHourPoint {
   hour: number;
@@ -63,12 +63,24 @@ export function computeMenuSales(
   outlets: Outlet[],
   menuItems: string[]
 ): MenuSalesResult {
+  // Every name of a menu entry points at the same row; the first entry wins a shared name
   const menuRows = new Map<string, MenuItemSales>();
-  for (const name of menuItems) {
-    const key = normalizeItemName(name);
-    if (key && !menuRows.has(key)) menuRows.set(key, emptyRow(name));
+  const rows: MenuItemSales[] = [];
+  for (const entry of menuItems) {
+    const names = menuItemNames(entry);
+    if (names.length === 0) continue;
+    const row = emptyRow(names[0]);
+    let added = false;
+    for (const n of names) {
+      const key = normalizeItemName(n);
+      if (key && !menuRows.has(key)) {
+        menuRows.set(key, row);
+        added = true;
+      }
+    }
+    if (added) rows.push(row);
   }
-  const listAll = menuRows.size === 0;
+  const listAll = rows.length === 0;
   const offMenu = new Map<string, MenuItemSales>();
 
   let totalQty = 0;
@@ -89,6 +101,7 @@ export function computeMenuSales(
       if (!row) {
         row = emptyRow(line.product);
         target.set(key, row);
+        if (listAll) rows.push(row);
       }
     }
     const onMenu = listAll || menuRows.get(key) === row;
@@ -108,7 +121,7 @@ export function computeMenuSales(
   }
 
   return {
-    items: finish(Array.from(menuRows.values())),
+    items: finish(rows),
     offMenu: finish(Array.from(offMenu.values())).filter((r) => r.qty !== 0 || r.sales !== 0),
     totalQty,
     totalSales,

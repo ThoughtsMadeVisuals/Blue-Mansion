@@ -6,9 +6,9 @@ import {
   MENUS,
   type MenuId,
   loadCustomMenuItems,
-  normalizeItemName,
   parseMenuText,
   saveCustomMenuItems,
+  searchKey,
 } from '../utils/menus';
 import { computeMenuSales, type MenuItemSales } from '../utils/menuSales';
 import { formatInt, formatRM } from '../utils/formatters';
@@ -37,9 +37,9 @@ export const MenuItemsTab: React.FC<MenuItemsTabProps> = ({ dataset, filters }) 
     [dataset, filters, menu.outlets, menuItems]
   );
 
-  const q = normalizeItemName(query);
+  const q = searchKey(query);
   const matches = (r: MenuItemSales) =>
-    !q || normalizeItemName(r.name).includes(q) || r.posNames.some((n) => normalizeItemName(n).includes(q));
+    !q || searchKey(r.name).includes(q) || r.posNames.some((n) => searchKey(n).includes(q));
   const visible = result.items.filter(matches);
   const visibleOffMenu = result.offMenu.filter(matches);
 
@@ -64,6 +64,16 @@ export const MenuItemsTab: React.FC<MenuItemsTabProps> = ({ dataset, filters }) 
   const saveDraft = () => {
     const items = parseMenuText(draft);
     const next = { ...custom, [menuId]: items };
+    setCustom(next);
+    saveCustomMenuItems(next);
+    setEditing(false);
+    setSelected(null);
+  };
+
+  const restorePrinted = () => {
+    if (!window.confirm(`Replace your edited list with the ${menu.source}?`)) return;
+    const next = { ...custom };
+    delete next[menuId];
     setCustom(next);
     saveCustomMenuItems(next);
     setEditing(false);
@@ -123,6 +133,10 @@ export const MenuItemsTab: React.FC<MenuItemsTabProps> = ({ dataset, filters }) 
             {menuItems.length > 0 ? (
               <span>
                 {menu.name}: <strong>{menuItems.length}</strong> items on the list
+                <span className="text-slate-500">
+                  {' '}
+                  · {custom[menuId] ? 'edited in this browser' : `from the ${menu.source}`}
+                </span>
               </span>
             ) : (
               <span>
@@ -145,7 +159,7 @@ export const MenuItemsTab: React.FC<MenuItemsTabProps> = ({ dataset, filters }) 
         {editing && (
           <div className="mt-3 space-y-2">
             <label htmlFor="menu-draft" className="block text-xs text-slate-600">
-              One item per line, spelled as in the POS. Matching ignores capitals, spaces, punctuation and POS codes like [J4] or (TBM).
+              One item per line. If the POS spells an item differently, add its POS name after a | (e.g. Mango Juice | Mango). Matching ignores capitals, punctuation, POS codes like [J4] or (TBM), and words like Hot, Iced, Glass and Bottle.
             </label>
             <textarea
               id="menu-draft"
@@ -153,7 +167,7 @@ export const MenuItemsTab: React.FC<MenuItemsTabProps> = ({ dataset, filters }) 
               onChange={(e) => setDraft(e.target.value)}
               rows={10}
               className="w-full rounded-lg border border-slate-300 p-2 font-mono text-xs focus:border-indigo-500 focus:outline-none"
-              placeholder={'Nasi Lemak\nMee Goreng\nTeh Tarik'}
+              placeholder={'Nasi Lemak Ayam Berempah\nMango Juice | Mango\nLatte'}
             />
             <div className="flex gap-2">
               <button
@@ -170,6 +184,15 @@ export const MenuItemsTab: React.FC<MenuItemsTabProps> = ({ dataset, filters }) 
               >
                 Cancel
               </button>
+              {custom[menuId] && (
+                <button
+                  type="button"
+                  onClick={restorePrinted}
+                  className="ml-auto rounded-lg px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 cursor-pointer"
+                >
+                  Restore printed menu
+                </button>
+              )}
             </div>
           </div>
         )}

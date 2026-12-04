@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ParsedDataset, PosOrderLine } from '../../types/pos';
 import { computeMenuSales } from '../menuSales';
-import { normalizeItemName, parseMenuText } from '../menus';
+import { MENUS, menuItemNames, normalizeItemName, parseMenuText } from '../menus';
 
 let seq = 0;
 const line = (p: Partial<PosOrderLine>): PosOrderLine => ({
@@ -48,8 +48,16 @@ describe('menu item matching', () => {
     expect(normalizeItemName('(TBM) Mojito')).toBe('mojito');
   });
 
+  it('ignores serving words such as Hot, Iced, Glass and Bottle', () => {
+    expect(normalizeItemName('Latte (Iced)')).toBe(normalizeItemName('Latte'));
+    expect(normalizeItemName('Iced Latte')).toBe('latte');
+    expect(normalizeItemName('Angove Long Row Chardonnay - Glass')).toBe(normalizeItemName('Angove Long Row Chardonnay'));
+    expect(normalizeItemName('Teh Tarik Crème Brûlée')).toBe(normalizeItemName('Teh Tarik Creme Brulee'));
+  });
+
   it('parses one item per line, dropping bullets, numbers and duplicates', () => {
     expect(parseMenuText('1. Mojito\n- Negroni\n\n• mojito\nOld Fashioned')).toEqual(['Mojito', 'Negroni', 'Old Fashioned']);
+    expect(parseMenuText('Mango Juice |Mango|  \nmango juice')).toEqual(['Mango Juice | Mango']);
   });
 });
 
@@ -77,6 +85,27 @@ describe('computeMenuSales', () => {
     expect(r.totalQty).toBe(5);
   });
 
+  it('counts every POS name listed after | for the same menu item', () => {
+    const r = computeMenuSales(
+      dataset([
+        line({ product: '[J1] Mango', qty: 2, hour: 13 }),
+        line({ product: 'Mango Juice', qty: 1, hour: 14 }),
+        line({ product: '[KM6] Boocha Mango', qty: 4, hour: 15 }),
+        line({ product: 'Latte (Iced)', qty: 3 }),
+        line({ product: 'Hot Latte', qty: 2 }),
+      ]),
+      { dateFrom: '', dateTo: '' },
+      ['Indigo Bar'],
+      ['Mango Juice | Mango', 'Boocha Mango', 'Latte']
+    );
+    expect(r.items.map((i) => [i.name, i.qty])).toEqual([
+      ['Latte', 5],
+      ['Boocha Mango', 4],
+      ['Mango Juice', 3],
+    ]);
+    expect(r.offMenu).toEqual([]);
+  });
+
   it('lists every item sold when the menu list is empty', () => {
     const r = computeMenuSales(ds, { dateFrom: '2026-11-01', dateTo: '' }, ['Indigo Bar'], []);
     expect(r.items.map((i) => [i.name, i.qty])).toEqual([
@@ -84,5 +113,22 @@ describe('computeMenuSales', () => {
       ['Gin Tonic', 4],
     ]);
     expect(r.offMenu).toEqual([]);
+  });
+});
+
+describe('printed menus', () => {
+  it.each(MENUS.map((m) => [m.name, m] as const))('%s has no item names that collide', (_, menu) => {
+    const owner = new Map<string, string>();
+    const clashes: string[] = [];
+    for (const entry of menu.items) {
+      const [display, ...aliases] = menuItemNames(entry);
+      for (const n of [display, ...aliases]) {
+        const key = normalizeItemName(n);
+        const prev = owner.get(key);
+        if (prev && prev !== display) clashes.push(`${n} (${display} vs ${prev})`);
+        else owner.set(key, display);
+      }
+    }
+    expect(clashes).toEqual([]);
   });
 });
