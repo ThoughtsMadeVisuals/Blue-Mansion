@@ -199,9 +199,10 @@ describe('Bar-only menus', () => {
     expect(qty(['Mangga (Day)', 'Mangga (Dinner)', 'Indigo Bar'], 'Mojito').qty).toBe(3);
   });
 
-  it('marks the Beverage, Happy Hour and Cool Down menus as Bar only', () => {
+  it('marks every menu except the Mangga Menu as Bar only', () => {
     const printed = parseMenu(MENU_LINES);
     expect(printed.menus.filter((m) => isBarOnlyMenu(printed, m))).toEqual([
+      'All Day Dining',
       'Beverage Menu',
       'Happy Hour',
       'Cool Down (Complimentary)',

@@ -200,8 +200,8 @@ export const MenuItemsTab: React.FC<MenuItemsTabProps> = ({ dataset, filters }) 
       </div>
 
       <p className="text-xs text-slate-500">
-        All Day Dining and the Mangga Menu are sold at both Mangga and the Bar; menus marked Bar only count Bar sales
-        only, so an item that is only on Bar menus never adds to Mangga. Counting sales at {point.outlets.join(', ')}
+        The Mangga Menu is sold at both Mangga and the Bar; menus marked Bar only count Bar sales only, so an item
+        that is only on Bar menus never adds to Mangga. Counting sales at {point.outlets.join(', ')}
         {timeSlot === 'happy' ? ', ordered 5pm – 7pm' : timeSlot === 'other' ? ', ordered outside 5pm – 7pm' : ''}. Uses the
         date range above; the outlet, type and search filters above do not apply here. Refunds reduce the counts;
         cancelled and draft orders are left out.

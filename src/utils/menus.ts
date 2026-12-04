@@ -27,7 +27,7 @@ export const SALES_POINTS: SalesPoint[] = [
  * An item printed on several menus is listed under each one and counted once.
  */
 export const MENU_LINES: string[] = [
-  '# All Day Dining',
+  '# All Day Dining @bar',
   '## Tea for Two',
   'Tea for Two | Tea for Two (Afternoon Tea) | Tea for Two Afternoon Tea',
   '## Snacks',
