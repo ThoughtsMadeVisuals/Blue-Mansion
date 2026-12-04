@@ -1,5 +1,5 @@
 import type { FilterState, Outlet, ParsedDataset } from '../types/pos';
-import { menuItemNames, normalizeItemName } from './menus';
+import { type TimeSlotId, inTimeSlot, menuItemNames, normalizeItemName } from './menus';
 
 export interface MenuHourPoint {
   hour: number;
@@ -61,7 +61,8 @@ export function computeMenuSales(
   dataset: ParsedDataset,
   filters: Pick<FilterState, 'dateFrom' | 'dateTo'>,
   outlets: Outlet[],
-  menuItems: string[]
+  menuItems: string[],
+  timeSlot: TimeSlotId = 'all'
 ): MenuSalesResult {
   // Every name of a menu entry points at the same row; the first entry wins a shared name
   const menuRows = new Map<string, MenuItemSales>();
@@ -92,6 +93,7 @@ export function computeMenuSales(
     if (!outlets.includes(line.outlet)) continue;
     if (filters.dateFrom && line.dateKey && line.dateKey < filters.dateFrom) continue;
     if (filters.dateTo && line.dateKey && line.dateKey > filters.dateTo) continue;
+    if (!inTimeSlot(line.hour, timeSlot)) continue;
 
     const key = normalizeItemName(line.product);
     let row = menuRows.get(key);

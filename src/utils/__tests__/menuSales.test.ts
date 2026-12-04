@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ParsedDataset, PosOrderLine } from '../../types/pos';
 import { computeMenuSales } from '../menuSales';
-import { MENU_ITEMS, menuItemNames, normalizeItemName, parseMenuText } from '../menus';
+import { MENU_LINES, inTimeSlot, normalizeItemName, parseMenu, parseMenuText } from '../menus';
 
 let seq = 0;
 const line = (p: Partial<PosOrderLine>): PosOrderLine => ({
@@ -56,8 +56,13 @@ describe('menu item matching', () => {
   });
 
   it('parses one item per line, dropping bullets, numbers and duplicates', () => {
-    expect(parseMenuText('1. Mojito\n- Negroni\n\n• mojito\nOld Fashioned')).toEqual(['Mojito', 'Negroni', 'Old Fashioned']);
-    expect(parseMenuText('Mango Juice |Mango|  \nmango juice')).toEqual(['Mango Juice | Mango']);
+    expect(parseMenuText('1. Mojito\n- Negroni\n\n# Bar\n1664 Kronenbourg Blanc\nMango Juice |Mango|  ')).toEqual([
+      'Mojito',
+      'Negroni',
+      '# Bar',
+      '1664 Kronenbourg Blanc',
+      'Mango Juice | Mango',
+    ]);
   });
 });
 
@@ -131,18 +136,78 @@ describe('computeMenuSales', () => {
   });
 });
 
-describe('printed menu', () => {
-  it('has no item names that collide', () => {
-    const owner = new Map<string, string>();
+describe('parseMenu', () => {
+  it('groups items by menu and section and merges an item printed on several menus', () => {
+    const m = parseMenu([
+      '# All Day Dining',
+      '## Snacks',
+      'Parmesan & Truffle Fries',
+      '# Mangga Menu',
+      '## Small Plates',
+      'Parmesan Truffle Fries | Parmesan & Truffle Fries',
+      'Mojito',
+    ]);
+    expect(m.menus).toEqual(['All Day Dining', 'Mangga Menu']);
+    expect(m.sections['Mangga Menu']).toEqual(['Small Plates']);
+    expect(m.entries.map((e) => e.name)).toEqual(['Parmesan & Truffle Fries', 'Mojito']);
+    expect(m.entries[0].placements).toEqual([
+      { menu: 'All Day Dining', section: 'Snacks' },
+      { menu: 'Mangga Menu', section: 'Small Plates' },
+    ]);
+    expect(m.entries[0].names).toContain('Parmesan Truffle Fries');
+  });
+
+  it('puts items with no headers in a default menu', () => {
+    const m = parseMenu(['Mojito']);
+    expect(m.entries[0].placements).toEqual([{ menu: 'My Menu', section: 'Items' }]);
+  });
+});
+
+describe('happy hour', () => {
+  it('is 5pm to 7pm', () => {
+    expect([16, 17, 18, 19].map((h) => inTimeSlot(h, 'happy'))).toEqual([false, true, true, false]);
+    expect(inTimeSlot(16, 'other')).toBe(true);
+    expect(inTimeSlot(null, 'happy')).toBe(false);
+    expect(inTimeSlot(null, 'all')).toBe(true);
+  });
+
+  it('counts only orders in the chosen time slot', () => {
+    const ds = dataset([
+      line({ product: 'Mojito', qty: 2, hour: 17 }),
+      line({ product: 'Mojito', qty: 3, hour: 18 }),
+      line({ product: 'Mojito', qty: 4, hour: 20 }),
+    ]);
+    const qty = (slot: 'all' | 'happy' | 'other') =>
+      computeMenuSales(ds, { dateFrom: '', dateTo: '' }, ['Indigo Bar'], ['Mojito'], slot).items[0].qty;
+    expect([qty('all'), qty('happy'), qty('other')]).toEqual([9, 5, 4]);
+  });
+});
+
+describe('printed menus', () => {
+  const parsed = parseMenu(MENU_LINES);
+
+  it('has the four menus in printed order', () => {
+    expect(parsed.menus).toEqual(['All Day Dining', 'Mangga Menu', 'Beverage Menu', 'Happy Hour']);
+  });
+
+  it('keeps every printed item line as its own item or a deliberate repeat', () => {
+    // Within a menu, each item line should map to a different item
+    let menu = '';
+    const seen = new Map<string, string>();
     const clashes: string[] = [];
-    for (const entry of MENU_ITEMS) {
-      const [display, ...aliases] = menuItemNames(entry);
-      for (const n of [display, ...aliases]) {
-        const key = normalizeItemName(n);
-        const prev = owner.get(key);
-        if (prev && prev !== display) clashes.push(`${n} (${display} vs ${prev})`);
-        else owner.set(key, display);
+    const keyToEntry = new Map<string, string>();
+    for (const e of parsed.entries) for (const n of e.names) keyToEntry.set(normalizeItemName(n), e.name);
+    for (const line of MENU_LINES) {
+      if (line.startsWith('# ')) {
+        menu = line;
+        seen.clear();
+        continue;
       }
+      if (line.startsWith('#')) continue;
+      const entry = keyToEntry.get(normalizeItemName(line.split('|')[0]))!;
+      const prev = seen.get(entry);
+      if (prev) clashes.push(`${menu}: "${line}" merges with "${prev}"`);
+      seen.set(entry, line);
     }
     expect(clashes).toEqual([]);
   });

@@ -1,15 +1,20 @@
 import React, { useMemo, useState } from 'react';
-import { Clock, ListChecks, Pencil, Search, X } from 'lucide-react';
-import { Bar, BarChart, CartesianGrid, Cell, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { BookOpen, Clock, ListChecks, Pencil, Search, X } from 'lucide-react';
+import { Bar, BarChart, CartesianGrid, Cell, Legend, ReferenceArea, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import type { FilterState, ParsedDataset } from '../types/pos';
 import {
-  MENU_ITEMS,
-  MENU_SOURCE,
+  MENU_LINES,
+  HAPPY_HOUR,
   SALES_POINTS,
+  TIME_SLOTS,
+  isHappyHour,
+  type MenuPlacement,
+  type TimeSlotId,
   type SalesPointId,
-  loadCustomMenuItems,
+  loadCustomMenuLines,
+  parseMenu,
   parseMenuText,
-  saveCustomMenuItems,
+  saveCustomMenuLines,
   searchKey,
 } from '../utils/menus';
 import { computeMenuSales, type MenuItemSales, type MenuSalesResult } from '../utils/menuSales';
@@ -34,20 +39,33 @@ export const MenuItemsTab: React.FC<MenuItemsTabProps> = ({ dataset, filters }) 
   const [pointId, setPointId] = useState<SalesPointId>('all');
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<string | null>(null);
-  const [custom, setCustom] = useState<string[] | null>(() => loadCustomMenuItems());
+  const [custom, setCustom] = useState<string[] | null>(() => loadCustomMenuLines());
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
+  /** Which printed menu to show; 'all' = every menu */
+  const [menuName, setMenuName] = useState<string>('all');
+  const [view, setView] = useState<'sections' | 'top'>('sections');
+  const [timeSlot, setTimeSlot] = useState<TimeSlotId>('all');
 
-  const menuItems = custom ?? MENU_ITEMS;
+  const menuLines = custom ?? MENU_LINES;
+  const parsed = useMemo(() => parseMenu(menuLines), [menuLines]);
+  const menuItems = useMemo(() => parsed.entries.map((e) => e.names.join(' | ')), [parsed]);
+  const placementsOf = useMemo(
+    () => new Map(parsed.entries.map((e) => [e.name, e.placements] as const)),
+    [parsed]
+  );
+  const activeMenu = menuName !== 'all' && parsed.menus.includes(menuName) ? menuName : 'all';
+  const onActiveMenu = (r: MenuItemSales) =>
+    activeMenu === 'all' || (placementsOf.get(r.name) ?? []).some((p) => p.menu === activeMenu);
   const point = SALES_POINTS.find((p) => p.id === pointId)!;
   const color = POINT_COLOR[pointId];
   const showSplit = pointId === 'all';
 
   const results = useMemo(() => {
     const out = {} as Record<SalesPointId, MenuSalesResult>;
-    for (const p of SALES_POINTS) out[p.id] = computeMenuSales(dataset, filters, p.outlets, menuItems);
+    for (const p of SALES_POINTS) out[p.id] = computeMenuSales(dataset, filters, p.outlets, menuItems, timeSlot);
     return out;
-  }, [dataset, filters, menuItems]);
+  }, [dataset, filters, menuItems, timeSlot]);
   const result = results[pointId];
 
   const splitOf = useMemo(() => {
@@ -61,8 +79,32 @@ export const MenuItemsTab: React.FC<MenuItemsTabProps> = ({ dataset, filters }) 
   const q = searchKey(query);
   const matches = (r: MenuItemSales) =>
     !q || searchKey(r.name).includes(q) || r.posNames.some((n) => searchKey(n).includes(q));
-  const visible = result.items.filter(matches);
-  const visibleOffMenu = result.offMenu.filter(matches);
+  const menuRows = result.items.filter(onActiveMenu);
+  const visible = menuRows.filter(matches);
+  // Items sold that are on no menu only make sense in the all-menus view
+  const visibleOffMenu = activeMenu === 'all' ? result.offMenu.filter(matches) : [];
+
+  const sum = (rows: MenuItemSales[], pick: (r: MenuItemSales) => number) =>
+    rows.reduce((acc, r) => acc + pick(r), 0);
+  const totals = {
+    qty: sum(menuRows, (r) => r.qty),
+    sales: sum(menuRows, (r) => r.sales),
+    mangga: sum(menuRows, (r) => splitOf(r.name).mangga?.qty ?? 0),
+    bar: sum(menuRows, (r) => splitOf(r.name).bar?.qty ?? 0),
+  };
+
+  // Menu > section > items (an item printed on several menus shows under each)
+  const groups = (activeMenu === 'all' ? parsed.menus : [activeMenu]).map((menu) => ({
+    menu,
+    sections: parsed.sections[menu]
+      .map((section) => ({
+        section,
+        rows: visible.filter((r) =>
+          (placementsOf.get(r.name) ?? []).some((p) => p.menu === menu && p.section === section)
+        ),
+      }))
+      .filter((g) => g.rows.length > 0),
+  })).filter((g) => g.sections.length > 0);
 
   // Show the chosen item, or else the best seller among the search matches
   const detail =
@@ -71,22 +113,22 @@ export const MenuItemsTab: React.FC<MenuItemsTabProps> = ({ dataset, filters }) 
     null;
 
   const startEditing = () => {
-    setDraft(menuItems.join('\n'));
+    setDraft(menuLines.join('\n'));
     setEditing(true);
   };
 
   const saveDraft = () => {
-    const items = parseMenuText(draft);
-    setCustom(items);
-    saveCustomMenuItems(items);
+    const lines = parseMenuText(draft);
+    setCustom(lines);
+    saveCustomMenuLines(lines);
     setEditing(false);
     setSelected(null);
   };
 
   const restorePrinted = () => {
-    if (!window.confirm('Replace your edited list with the printed Mangga menu?')) return;
+    if (!window.confirm('Replace your edited list with the printed menus?')) return;
     setCustom(null);
-    saveCustomMenuItems(null);
+    saveCustomMenuLines(null);
     setEditing(false);
     setSelected(null);
   };
@@ -116,32 +158,55 @@ export const MenuItemsTab: React.FC<MenuItemsTabProps> = ({ dataset, filters }) 
             </button>
           ))}
         </div>
+        <div className="flex items-center gap-1 rounded-xl bg-amber-50 p-1 ring-1 ring-amber-100" role="group" aria-label="Time of day">
+          {TIME_SLOTS.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              aria-pressed={timeSlot === t.id}
+              onClick={() => setTimeSlot(t.id)}
+              className={`rounded-lg px-3 py-1.5 text-sm font-medium cursor-pointer ${
+                timeSlot === t.id ? 'bg-white text-amber-900 shadow-sm' : 'text-amber-800/80'
+              }`}
+            >
+              {t.name}
+            </button>
+          ))}
+        </div>
         <div className="flex flex-wrap gap-2 text-xs">
           <span className="rounded-lg bg-white px-3 py-1.5 text-slate-600 ring-1 ring-slate-200">{period}</span>
           {showSplit && (
             <>
               <span className="rounded-lg bg-white px-3 py-1.5 text-slate-600 ring-1 ring-slate-200">
-                Mangga: <strong style={{ color: MANGGA_COLOR }}>{formatInt(results.mangga.totalQty)}</strong>
+                Mangga: <strong style={{ color: MANGGA_COLOR }}>{formatInt(totals.mangga)}</strong>
               </span>
               <span className="rounded-lg bg-white px-3 py-1.5 text-slate-600 ring-1 ring-slate-200">
-                Bar: <strong style={{ color: BAR_COLOR }}>{formatInt(results.bar.totalQty)}</strong>
+                Bar: <strong style={{ color: BAR_COLOR }}>{formatInt(totals.bar)}</strong>
               </span>
             </>
           )}
           <span className="rounded-lg bg-white px-3 py-1.5 text-slate-600 ring-1 ring-slate-200">
-            Items sold: <strong className="text-slate-900">{formatInt(result.totalQty)}</strong>
+            Items sold: <strong className="text-slate-900">{formatInt(totals.qty)}</strong>
           </span>
           <span className="rounded-lg bg-white px-3 py-1.5 text-slate-600 ring-1 ring-slate-200">
-            Sales: <strong className="text-slate-900">{formatRM(result.totalSales)}</strong>
+            Sales: <strong className="text-slate-900">{formatRM(totals.sales)}</strong>
           </span>
         </div>
       </div>
 
       <p className="text-xs text-slate-500">
-        The Mangga menu is sold at both Mangga and the Bar. Counting sales at {point.outlets.join(', ')}. Uses the
+        All menus are sold at both Mangga and the Bar. Counting sales at {point.outlets.join(', ')}
+        {timeSlot === 'happy' ? ', ordered 5pm – 7pm' : timeSlot === 'other' ? ', ordered outside 5pm – 7pm' : ''}. Uses the
         date range above; the outlet, type and search filters above do not apply here. Refunds reduce the counts;
         cancelled and draft orders are left out.
       </p>
+
+      {timeSlot !== 'all' && !dataset.capabilities.hasHourly && (
+        <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+          The loaded files have no order times, so happy hour sales cannot be picked out. Upload an Odoo POS Orders
+          .xlsx or .csv export that includes the order Date.
+        </p>
+      )}
 
       {/* Menu list editor */}
       <div className="rounded-xl border border-slate-200 bg-white p-4">
@@ -150,10 +215,10 @@ export const MenuItemsTab: React.FC<MenuItemsTabProps> = ({ dataset, filters }) 
             <ListChecks className="h-4 w-4 text-slate-500" />
             {menuItems.length > 0 ? (
               <span>
-                Mangga menu: <strong>{menuItems.length}</strong> items
+                <strong>{menuItems.length}</strong> items on {parsed.menus.length} menus
                 <span className="text-slate-500">
                   {' '}
-                  · {custom ? 'edited in this browser' : `from the ${MENU_SOURCE}`}
+                  · {custom ? 'edited in this browser' : 'from your menu photos'}
                 </span>
               </span>
             ) : (
@@ -177,15 +242,15 @@ export const MenuItemsTab: React.FC<MenuItemsTabProps> = ({ dataset, filters }) 
         {editing && (
           <div className="mt-3 space-y-2">
             <label htmlFor="menu-draft" className="block text-xs text-slate-600">
-              One item per line. If the POS spells an item differently, add its POS name after a | (e.g. Mango Juice | Mango). Matching ignores capitals, punctuation, POS codes like [J4] or (TBM), and words like Hot, Iced, Glass and Bottle.
+              Start a menu with "# Menu name" and a section with "## Section", then one item per line. If the POS spells an item differently, add its POS name after a | (e.g. Mango Juice | Mango). An item listed on several menus is counted once. Matching ignores capitals, punctuation, POS codes like [J4] or (TBM), and words like Hot, Iced, Glass and Bottle.
             </label>
             <textarea
               id="menu-draft"
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
-              rows={10}
+              rows={16}
               className="w-full rounded-lg border border-slate-300 p-2 font-mono text-xs focus:border-indigo-500 focus:outline-none"
-              placeholder={'Nasi Lemak Ayam Berempah\nMango Juice | Mango\nLatte'}
+              placeholder={'# All Day Dining\n## Mains\nNasi Lemak Ayam Berempah\n# Beverage Menu\n## Fresh Juices\nMango Juice | Mango'}
             />
             <div className="flex gap-2">
               <button
@@ -216,6 +281,56 @@ export const MenuItemsTab: React.FC<MenuItemsTabProps> = ({ dataset, filters }) 
         )}
       </div>
 
+      {/* Which menu + how to list it */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-1 rounded-xl bg-slate-100 p-1" role="group" aria-label="Menu">
+          <BookOpen className="ml-2 mr-1 h-4 w-4 text-slate-500" aria-hidden="true" />
+          {['all', ...parsed.menus].map((m) => {
+            const count =
+              m === 'all'
+                ? parsed.entries.length
+                : parsed.entries.filter((e) => e.placements.some((p) => p.menu === m)).length;
+            return (
+              <button
+                key={m}
+                type="button"
+                aria-pressed={activeMenu === m}
+                onClick={() => {
+                  setMenuName(m);
+                  setSelected(null);
+                }}
+                className={`rounded-lg px-3 py-1.5 text-sm font-medium cursor-pointer ${
+                  activeMenu === m ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
+                }`}
+              >
+                {m === 'all' ? 'All menus' : m}
+                <span className="ml-1.5 text-xs text-slate-400">{count}</span>
+              </button>
+            );
+          })}
+        </div>
+        <div className="flex items-center gap-1 rounded-xl bg-slate-100 p-1 text-xs" role="group" aria-label="List order">
+          {(
+            [
+              ['sections', 'By menu section'],
+              ['top', 'Most sold first'],
+            ] as const
+          ).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={view === key}
+              onClick={() => setView(key)}
+              className={`rounded-lg px-2.5 py-1 font-medium cursor-pointer ${
+                view === key ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+
       {/* Search */}
       <div className="relative">
         <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -226,7 +341,7 @@ export const MenuItemsTab: React.FC<MenuItemsTabProps> = ({ dataset, filters }) 
             setQuery(e.target.value);
             setSelected(null);
           }}
-          placeholder="Search the menu…"
+          placeholder={activeMenu === 'all' ? 'Search all menus…' : `Search the ${activeMenu}…`}
           aria-label="Search menu items"
           className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-9 pr-9 text-sm focus:border-indigo-500 focus:outline-none"
         />
@@ -261,7 +376,48 @@ export const MenuItemsTab: React.FC<MenuItemsTabProps> = ({ dataset, filters }) 
                 </tr>
               </thead>
               <tbody>
-                <ItemRows rows={visible} detail={detail} onSelect={setSelected} splitOf={showSplit ? splitOf : null} />
+                {view === 'top' ? (
+                  <ItemRows
+                    rows={visible}
+                    detail={detail}
+                    onSelect={setSelected}
+                    splitOf={showSplit ? splitOf : null}
+                    placementsOf={placementsOf}
+                    activeMenu={activeMenu}
+                  />
+                ) : (
+                  groups.map((g) => (
+                    <React.Fragment key={g.menu}>
+                      {activeMenu === 'all' && (
+                        <tr>
+                          <td colSpan={columns} className="bg-slate-800 px-3 py-2 text-xs font-semibold uppercase tracking-wide text-white">
+                            {g.menu}
+                          </td>
+                        </tr>
+                      )}
+                      {g.sections.map((sec) => (
+                        <React.Fragment key={sec.section}>
+                          <tr>
+                            <td colSpan={columns - 2} className="bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-700">
+                              {sec.section}
+                            </td>
+                            <td colSpan={2} className="bg-slate-100 px-3 py-1.5 text-right text-xs tabular-nums text-slate-600">
+                              {formatInt(sum(sec.rows, (r) => r.qty))} sold
+                            </td>
+                          </tr>
+                          <ItemRows
+                            rows={sec.rows}
+                            detail={detail}
+                            onSelect={setSelected}
+                            splitOf={showSplit ? splitOf : null}
+                            placementsOf={placementsOf}
+                            activeMenu={g.menu}
+                          />
+                        </React.Fragment>
+                      ))}
+                    </React.Fragment>
+                  ))
+                )}
                 {visibleOffMenu.length > 0 && (
                   <>
                     <tr>
@@ -269,13 +425,13 @@ export const MenuItemsTab: React.FC<MenuItemsTabProps> = ({ dataset, filters }) 
                         Sold but not on the menu list ({visibleOffMenu.length}). Check for spelling differences.
                       </td>
                     </tr>
-                    <ItemRows rows={visibleOffMenu} detail={detail} onSelect={setSelected} splitOf={showSplit ? splitOf : null} />
+                    <ItemRows rows={visibleOffMenu} detail={detail} onSelect={setSelected} splitOf={showSplit ? splitOf : null} placementsOf={placementsOf} activeMenu="all" />
                   </>
                 )}
                 {visible.length === 0 && visibleOffMenu.length === 0 && (
                   <tr>
                     <td colSpan={columns} className="px-3 py-8 text-center text-xs text-slate-500">
-                      {query ? `No item matches "${query}".` : 'No sales in the selected dates.'}
+                      {query ? `No item matches "${query}".` : 'This menu has no items.'}
                     </td>
                   </tr>
                 )}
@@ -290,7 +446,8 @@ export const MenuItemsTab: React.FC<MenuItemsTabProps> = ({ dataset, filters }) 
             <ItemHourlyDetail
               item={detail}
               split={showSplit ? splitOf(detail.name) : null}
-              hasHourly={result.hasHourly}
+              placements={placementsOf.get(detail.name) ?? []}
+              hasHourly={result.hasHourly || dataset.capabilities.hasHourly}
               color={color}
             />
           ) : (
@@ -312,11 +469,16 @@ const ItemRows: React.FC<{
   detail: MenuItemSales | null;
   onSelect: (name: string) => void;
   splitOf: ((name: string) => Split) | null;
-}> = ({ rows, detail, onSelect, splitOf }) => (
+  placementsOf: Map<string, MenuPlacement[]>;
+  /** Menu the rows are listed under; other menus the item is on are tagged */
+  activeMenu: string;
+}> = ({ rows, detail, onSelect, splitOf, placementsOf, activeMenu }) => (
   <>
     {rows.map((r) => {
       const active = detail?.name === r.name;
       const split = splitOf?.(r.name);
+      const menus = Array.from(new Set((placementsOf.get(r.name) ?? []).map((p) => p.menu)));
+      const tags = activeMenu === 'all' ? menus : menus.filter((m) => m !== activeMenu).map((m) => `also ${m}`);
       const m = split?.mangga?.qty ?? 0;
       const b = split?.bar?.qty ?? 0;
       return (
@@ -329,6 +491,15 @@ const ItemRows: React.FC<{
             <button type="button" className="text-left cursor-pointer" onClick={() => onSelect(r.name)}>
               {r.name}
             </button>
+            {tags.length > 0 && (
+              <span className="mt-0.5 flex flex-wrap gap-1">
+                {tags.map((t) => (
+                  <span key={t} className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-500">
+                    {t}
+                  </span>
+                ))}
+              </span>
+            )}
           </td>
           {split && (
             <>
@@ -354,9 +525,10 @@ const ItemHourlyDetail: React.FC<{
   item: MenuItemSales;
   /** Set in the Mangga + Bar view to show both outlets side by side */
   split: Split | null;
+  placements: MenuPlacement[];
   hasHourly: boolean;
   color: string;
-}> = ({ item, split, hasHourly, color }) => {
+}> = ({ item, split, placements, hasHourly, color }) => {
   const active = item.hourly.filter((h) => h.qty !== 0);
   const first = active.length ? Math.max(0, active[0].hour - 1) : 0;
   const last = active.length ? Math.min(23, active[active.length - 1].hour + 1) : 23;
@@ -366,6 +538,7 @@ const ItemHourlyDetail: React.FC<{
     bar: split?.bar?.hourly[h.hour].qty ?? 0,
   }));
   const peak = item.peakHour;
+  const happyQty = item.hourly.filter((h) => isHappyHour(h.hour)).reduce((acc, h) => acc + h.qty, 0);
   const peakOf = (row?: MenuItemSales) =>
     row?.peakHour ? `${hourRange(row.peakHour.hour)} (${formatInt(row.peakHour.qty)})` : '–';
 
@@ -373,13 +546,22 @@ const ItemHourlyDetail: React.FC<{
     <div className="space-y-4">
       <div>
         <h3 className="text-base font-bold text-slate-900">{item.name}</h3>
+        <p className="text-xs text-slate-500">
+          {placements.length > 0
+            ? `On the menu: ${placements.map((p) => `${p.menu} › ${p.section}`).join(' · ')}`
+            : 'Not on any menu list'}
+        </p>
         {item.posNames.length > 0 && item.posNames.some((n) => n !== item.name) && (
           <p className="text-xs text-slate-500">POS name: {item.posNames.join(', ')}</p>
         )}
       </div>
       <div className="grid grid-cols-3 gap-2">
         <Stat label="Total sold" value={formatInt(item.qty)} />
-        <Stat label="Sales" value={formatRM(item.sales)} />
+        <Stat
+          label="Sales"
+          value={formatRM(item.sales)}
+          note={hasHourly && item.qty > 0 ? `Happy hour: ${formatInt(happyQty)} (${Math.round((happyQty / item.qty) * 100)}%)` : undefined}
+        />
         <Stat
           label="Best hour"
           value={peak ? hourRange(peak.hour) : '–'}
@@ -420,6 +602,15 @@ const ItemHourlyDetail: React.FC<{
                 <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
                 <XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ fontSize: 11, fill: '#64748b' }} />
                 <YAxis allowDecimals={false} tickLine={false} axisLine={false} tick={{ fontSize: 11, fill: '#64748b' }} />
+                {chartData.some((h) => h.hour === HAPPY_HOUR.start) && (
+                  <ReferenceArea
+                    x1={chartData.find((h) => h.hour === HAPPY_HOUR.start)!.label}
+                    x2={(chartData.find((h) => h.hour === HAPPY_HOUR.end - 1) ?? chartData.find((h) => h.hour === HAPPY_HOUR.start))!.label}
+                    fill="#fef3c7"
+                    fillOpacity={0.7}
+                    label={{ value: 'Happy hour', position: 'insideTop', fontSize: 10, fill: '#92400e' }}
+                  />
+                )}
                 <Tooltip cursor={{ fill: '#f1f5f9' }} formatter={(v: number) => formatInt(v)} />
                 {/* Recharts does not look inside fragments, so the stacked bars are an array */}
                 {split ? (
@@ -456,7 +647,14 @@ const ItemHourlyDetail: React.FC<{
             <tbody>
               {chartData.filter((h) => h.qty !== 0).map((h) => (
                 <tr key={h.hour} className={`border-t border-slate-100 ${peak?.hour === h.hour ? 'font-semibold text-slate-900' : 'text-slate-700'}`}>
-                  <td className="py-1">{hourRange(h.hour)}</td>
+                  <td className="py-1">
+                    {hourRange(h.hour)}
+                    {isHappyHour(h.hour) && (
+                      <span className="ml-1.5 rounded bg-amber-100 px-1 py-0.5 text-[10px] font-medium text-amber-800">
+                        Happy hour
+                      </span>
+                    )}
+                  </td>
                   {split && (
                     <>
                       <td className="py-1 text-right tabular-nums">{formatInt(h.mangga)}</td>

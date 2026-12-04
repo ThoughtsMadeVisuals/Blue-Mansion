@@ -19,73 +19,95 @@ export const SALES_POINTS: SalesPoint[] = [
   { id: 'bar', name: 'Bar', outlets: BAR_OUTLETS },
 ];
 
-export const MENU_SOURCE = 'Mangga menu and Bar drinks menu photos (shared by Mangga and the Bar)';
-
 /**
- * The Mangga menu, sold at both Mangga and the Bar. Each entry can list other
- * POS names after "|", e.g. "Mango Juice | Mango".
+ * The printed menus, as text lines:
+ *   "# Menu name"     starts a menu
+ *   "## Section"      starts a section of that menu
+ *   "Item | alias"    an item; other POS names for it go after "|"
+ * An item printed on several menus is listed under each one and counted once.
  */
-export const MENU_ITEMS: string[] = [
-  // Tea for Two
+export const MENU_LINES: string[] = [
+  '# All Day Dining',
+  '## Tea for Two',
   'Tea for Two | Tea for Two (Afternoon Tea) | Tea for Two Afternoon Tea',
-  // Small plates
+  '## Snacks',
+  'Cream of Mushroom Soup | Mushroom Soup',
+  'Parmesan & Truffle Fries | Parmesan Truffle Fries',
+  'Cucur Jagung & Tempeh Goreng',
+  'Chicken & Beef Satay',
+  '## Mains',
+  'Hainanese Poached Chicken Rice',
+  'Nasi Goreng Kampung with Chicken Satay | Nasi Goreng Kampung with Satay | Nasi Goreng Kampung',
+  'Wild-Caught Snapper Fish & Chips | Wild Caught Snapper Fish & Chips',
+  'Berempah Chicken Burger with Rendang Emulsion | Berempah Chicken Burger',
+  'Signature Wagyu Cheeseburger',
+  'Penne al Pomodoro',
+  '## Dessert',
+  'Classic Tiramisu (with Kahlua) | Classic Tiramisu | Tiramisu',
+  'Zucchini & Olive Oil Rustic Cake',
+  'Onde Onde Cake',
+  'Locally Grown Warm Chocolate Decadent Cake | Warm Chocolate Decadent Cake',
+
+  '# Mangga Menu',
+  '## Tea for Two',
+  'Tea for Two | Tea for Two (Afternoon Tea) | Tea for Two Afternoon Tea',
+  '## Small Plates',
   'Confit Duck Leg Paté',
   'Chicken Wings Berempah',
-  'Parmesan Truffle Fries | Parmesan & Truffle Fries',
+  'Parmesan & Truffle Fries | Parmesan Truffle Fries',
   'Cucur Jagung & Tempeh Goreng',
   'Pulled Five-Spice Duck Spring Rolls',
   'Crispy Cauliflower with Hot Sauce',
   'Chicken & Beef Satay',
-  // Global comforts
+  '## Global Comforts',
   'Soup of the Day',
-  'Cream of Mushroom Soup | Mushroom Soup',
   'Caesar Salad',
   'Poached Chicken Breast (add-on) | Poached Chicken Breast | Add Poached Chicken Breast',
   'Wild-Caught Snapper Fish & Chips | Wild Caught Snapper Fish & Chips',
   'Signature Wagyu Cheeseburger',
   'Crispy Duck Leg & Sunny Side-Up Waffle',
   'Penne al Pomodoro',
-  // Conscious plates
+  '## Conscious Plates',
   'Stewed Apple & Muesli Yoghurt Bowl',
   'Kale & Quinoa Salad Bowl',
   'Açai Berry Bircher Muesli | Acai Berry Bircher Muesli',
   'Poached Chicken, Roasted Pumpkin & Spinach',
   'Gravlax & Fig Salad',
-  // Local favourites
+  '## Local Favourites',
   'Hainanese Poached Chicken Rice',
-  'Nasi Goreng Kampung with Satay | Nasi Goreng Kampung with Chicken Satay | Nasi Goreng Kampung',
+  'Nasi Goreng Kampung with Chicken Satay | Nasi Goreng Kampung with Satay | Nasi Goreng Kampung',
   'Herbal Duck Leg Soup with Somen',
   'Ginseng & Chicken Porridge',
   'Berempah Chicken Burger with Rendang Emulsion | Berempah Chicken Burger',
   'Nasi Lemak Ayam Berempah',
   'Capellini Laksa Lemak',
-  // Cakes & confections
+  '## Cakes & Confections',
   'Onde Onde Cake',
   'Teh Tarik Crème Brûlée | Teh Tarik Creme Brulee',
   'Classic Tiramisu (with Kahlua) | Classic Tiramisu | Tiramisu',
   'Strawberry Entremet',
-  // Warm indulgences
+  '## Warm Indulgences',
   'Classic Scones',
   'Zucchini & Olive Oil Rustic Cake',
   'Strawberry Mochi Waffle',
   'Mango Mochi Waffle',
   'Locally Grown Warm Chocolate Decadent Cake | Warm Chocolate Decadent Cake',
-  // Beer
+  '## Beer',
   'Tiger Beer | Tiger',
   'Tiger Beer Bucket of 5 | Tiger Bucket | Tiger Beer Bucket',
   'Heineken',
   'Somersby Apple Cider | Somersby',
-  // Liqueurs
+  '## Liqueurs',
   'Jameson Irish Whiskey | Jameson | Jameson Whiskey',
   "Hendrick's Gin | Hendricks Gin",
-  // House wines (glass or bottle)
+  '## House Wines',
   'Angove Long Row Chardonnay',
   'Hole in the Water Sauvignon Blanc',
   "Angove 'Naturalis' Organic Pinot Grigio | Angove Naturalis Pinot Grigio",
   'Chalk Hill Blue Cabernet Sauvignon',
   'Bodegas La Rosa Hereford Malbec',
   'Angove Long Row Shiraz',
-  // White wines (W1 Moscato is crossed out on the menu)
+  '## White Wines',
   'Donnafugata Anthilia Bianco DOC Sicilia | Donnafugata Anthilia',
   'Angove Wild Olive Organic McLaren Vale Chardonnay | Angove Wild Olive Chardonnay',
   'E. Guigal Cotes du Rhone Blanc | Guigal Cotes du Rhone Blanc',
@@ -95,7 +117,7 @@ export const MENU_ITEMS: string[] = [
   'Undurraga Terroir Hunter Chardonnay Limari | Undurraga Terroir Hunter Chardonnay',
   'Domaines Albert Bichot Chablis | Albert Bichot Chablis',
   'Donnafugata Vigna di Gabri Sicilia DOC Bianco | Donnafugata Vigna di Gabri',
-  // Red wines
+  '## Red Wines',
   'Angove Wild Olive Organic McLaren Vale Shiraz | Angove Wild Olive Organic Mclren Vale Shiraz | Angove Wild Olive Shiraz',
   'E. Guigal Cotes du Rhone Rouge | Guigal Cotes du Rhone Rouge',
   'Santa Julia El Burro Malbec Natural | Santa Julie El Burro Malbec Natural',
@@ -106,13 +128,13 @@ export const MENU_ITEMS: string[] = [
   'Greenock Creek Four Cuttings Cabernet Sauvignon | Greenock Creek Four Cuttings Carbernet Sauvignon',
   'Albert Bichot Bourgogne Vieilles Vignes de Pinot Noir',
   'Faustino V Reserva',
-  // Fresh juices
+  '## Fresh Juices',
   'Mango Juice | Mango | Fresh Mango Juice',
   'Apple Juice | Apple | Fresh Apple Juice',
   'Orange Juice | Orange | Fresh Orange Juice',
   'Watermelon Juice | Watermelon | Fresh Watermelon Juice',
   'Pineapple Juice | Pineapple | Fresh Pineapple Juice',
-  // Refreshers
+  '## Refreshers',
   'Sugarcane Lime',
   'Rose & Lime with Basil Seeds',
   "Mangga's Limeade | Manggas Limeade | Mangga Limeade",
@@ -122,21 +144,21 @@ export const MENU_ITEMS: string[] = [
   'Virgin Piña Colada | Virgin Pina Colada | Virgin Colada | Virgin Colada Coconut',
   'Lychee Spritz',
   'Pineapple Express',
-  // The Pharm kefir soda
+  '## The Pharm Kefir Soda',
   'Kefir Soda Pineapple | Pharm Kefir Pineapple | Kefir Pineapple',
   'Kefir Soda Nutmeg | Pharm Kefir Nutmeg | Kefir Nutmeg',
   'Kefir Soda Passionfruit | Pharm Kefir Passionfruit | Kefir Passionfruit',
   'Kefir Soda Ginger | Pharm Kefir Ginger | Kefir Ginger',
   'Kefir Soda Dragonfruit | Pharm Kefir Dragonfruit | Kefir Dragonfruit',
   'Kefir Soda Calamansi | Pharm Kefir Calamansi | Kefir Calamansi',
-  // Boocha kombucha
+  '## Boocha Kombucha',
   'Boocha Passion Fruit + Turmeric | Passion Fruit Turmeric | Passion Fruit + Turmeric',
   'Boocha Pineapple + Turmeric | Pineapple Turmeric | Pineapple + Turmeric',
   'Boocha Bentong Ginger + Lemon | Bentong Ginger Lemon | Bentong Ginger + Lemon',
   'Boocha Pink Grapefruit | Pink Grapefruit',
   'Boocha Spirulina Mint | Spirulina Mint',
   'Boocha Mango | Boocha Kombucha Mango | Kombucha Mango',
-  // T Kombucha
+  '## T Kombucha',
   'T Kombucha Honey Lime | Honey Lime',
   'T Kombucha Passionfruit | Kombucha Passionfruit',
   'T Kombucha Plum Lime | Plum Lime',
@@ -144,7 +166,7 @@ export const MENU_ITEMS: string[] = [
   'T Kombucha Dragonfruit Lime | Dragonfruit Lime',
   'T Kombucha Apple Basil | Apple Basil',
   'T Kombucha Ginger Lemonade | Ginger Lemonade',
-  // Coffee (hot or iced)
+  '## Coffee',
   'Espresso',
   'Americano',
   'Piccolo Latte',
@@ -152,14 +174,14 @@ export const MENU_ITEMS: string[] = [
   'Latte',
   'Cappuccino',
   'Oat Milk (add-on) | Oat Milk | Add Oat Milk',
-  // Tea (hot or iced)
+  '## Tea',
   'Chamomile | Chamomile Tea',
   'Peppermint | Peppermint Tea',
   'Earl Grey | Earl Grey Tea',
   'English Breakfast | English Breakfast Tea',
   'Green Tea',
   'Matcha Latte',
-  // Cocktails
+  '## Cocktails',
   'Mojito',
   'Margarita',
   'Tequila Sunrise',
@@ -169,38 +191,42 @@ export const MENU_ITEMS: string[] = [
   "Hendrick's Gin Cocktail | Hendricks Gin Cocktail",
   'Tom Collins',
   'Irish Coffee',
-  // Sangria pitchers
+  '## Sangria Pitchers',
   'Red Wine Sangria',
   'White Wine Sangria',
 
-  // ---- Bar drinks menu (grey folder) ----
-  // Items already listed above (Mojito, Margarita, Tom Collins, Cosmopolitan,
-  // Tequila Sunrise, Long Island Iced Tea, Irish Coffee, Hendrick's Gin, Tiger,
-  // Jameson, the juices and coffees) are not repeated.
-  // Blue Mansion specials
+  '# Beverage Menu',
+  '## Blue Mansion Specials',
   'Kwai Feh Lemongrass',
   "Hendrick's Special | Hendricks Special",
   'Singapore Sling',
   'Midori Melon Ball',
-  // Cocktails
+  '## Cocktails',
   'Caipiroska',
   'Moscow Mule',
+  'Tom Collins',
   'Amaretto Sour',
+  'Cosmopolitan',
   'Negroni',
   'Espresso Martini',
+  'Long Island Iced Tea',
+  'Margarita',
+  'Tequila Sunrise',
   'Caipirinha',
   'Daiquiri',
   'Melon Aperol',
+  'Mojito',
   'Whiskey Sour | Whisky Sour',
   'Old Fashioned',
   'Classic Martini | Martini',
   'Aperol Sour',
   'Piña Colada | Pina Colada',
   "Hendrick's Tonic | Hendricks Tonic",
-  // Digestifs
+  '## Digestifs',
   'White Russian',
+  'Irish Coffee',
   'Hot Toddy',
-  // Spirits
+  '## Spirits',
   'Kahlua',
   'Malibu',
   "Bailey's Irish Cream | Baileys Irish Cream | Baileys",
@@ -209,40 +235,48 @@ export const MENU_ITEMS: string[] = [
   'Cointreau',
   'Camino Tequila',
   'Absolut Vodka',
+  'Jameson Irish Whiskey | Jameson | Jameson Whiskey',
   "Jack Daniel's Whiskey | Jack Daniels Whiskey | Jack Daniels",
   'Bacardi Rum | Bacardi',
   'Hennessy VSOP Cognac | Hennessy VSOP',
-  // Single malts (glass or bottle)
+  '## Single Malts',
   'Glenfiddich 12 Years | Glenfiddich 12',
   'Glenfiddich 15 Years | Glenfiddich 15',
   'The Singleton 12 Years | Singleton 12 Years | Singleton 12',
   'The Macallan Double Cask 12 Years | Macallan Double Cask 12 Years | Macallan 12',
   'Suntory Kakubin | Kakubin',
   'The Glenlivet 12 Years | Glenlivet 12 Years | Glenlivet 12',
-  // Gin (glass or bottle)
+  '## Gin',
+  "Hendrick's Gin | Hendricks Gin",
   'The Botanist | Botanist',
   'Bombay Sapphire',
   'Tanqueray No 10 | Tanqueray No. 10 | Tanqueray',
-  // Beers (bottle or bucket of 5)
+  '## Beers',
+  'Tiger Beer | Tiger',
+  'Tiger Beer Bucket of 5 | Tiger Bucket | Tiger Beer Bucket',
   'Sapporo',
   'Sapporo Bucket of 5 | Sapporo Bucket',
   '1664 Kronenbourg Blanc | Kronenbourg 1664 Blanc | Kronenbourg Blanc | 1664 Blanc',
   '1664 Kronenbourg Blanc Bucket of 5 | Kronenbourg Bucket | 1664 Bucket',
-  // Waters
+  '## Waters',
   'Acquapura Sparkling Water | Sparkling Water',
   'Acquapura Still Water | Still Water | Mineral Water',
-  // Fresh juices (Orange, Apple, Watermelon and Pineapple are listed above)
+  '## Fresh Juices',
+  'Orange Juice | Orange | Fresh Orange Juice',
+  'Apple Juice | Apple | Fresh Apple Juice',
+  'Watermelon Juice | Watermelon | Fresh Watermelon Juice',
+  'Pineapple Juice | Pineapple | Fresh Pineapple Juice',
   'Lime Juice | Lime | Fresh Lime Juice',
   'Lemon Juice | Lemon | Fresh Lemon Juice',
-  // Milkshakes
+  '## Milkshakes',
   'Chocolate Milkshake | Chocolate Shake',
   'Vanilla Milkshake | Vanilla Shake',
   'Peanut Butter Milkshake | Peanut Butter Shake',
-  // Frappes
+  '## Frappes',
   'Orange Frappe',
   'Pineapple Frappe',
   'Watermelon Frappe',
-  // Iced drinks
+  '## Iced Drinks',
   'Mint & Lime Soda',
   'PM Tea',
   'Shirley Temple',
@@ -255,16 +289,163 @@ export const MENU_ITEMS: string[] = [
   'Tonic Water | Tonic',
   'Soda Water | Soda',
   'Ginger Ale',
-  // Specialty coffees (Espresso, Cappuccino, Latte and Americano are listed above)
+  '## Specialty Coffees',
+  'Espresso',
   'Doppio | Double Espresso',
+  'Cappuccino',
+  'Latte',
+  'Americano',
   'Long Black',
+
+  '# Happy Hour',
+  '## 5 Beers in a Bucket',
+  'Tiger Beer Bucket of 5 | Tiger Bucket | Tiger Beer Bucket | Happy Hour Tiger Bucket | HH Tiger Bucket',
+  'Sapporo Bucket of 5 | Sapporo Bucket | Happy Hour Sapporo Bucket | HH Sapporo Bucket',
+  '## Cocktails',
+  'Margarita',
+  'Mojito',
+  'Tequila Sunrise',
+  'Caipiroska',
+  'Cosmopolitan',
+  'Amaretto Sour',
+  '## Wines by the Glass',
+  'Changyu Riesling',
+  'Longyu Selection Cabernet Sauvignon Blanc de Noir | Longyu Selection Cabernet Sauvignon',
+  'Longyu Grand Reserva Cabernet Sauvignon | Longyu Grand Reserva',
+  'Koya XO Brandy 10 Years | Koya XO 10 Years | Koya XO 10',
+  'Koya XO Brandy 15 Years | Koya XO 15 Years | Koya XO 15',
 ];
 
-// v3: one shared menu, so lists saved for separate menus before are dropped
-const STORAGE_KEY = 'pos-report-menu-items-v3';
+/** Happy hour: 5pm to 7pm, i.e. orders in the 17:00 and 18:00 hours. */
+export const HAPPY_HOUR = { start: 17, end: 19, label: '5pm – 7pm' } as const;
 
-/** The menu list as edited in this browser, or null for the printed menu. */
-export function loadCustomMenuItems(): string[] | null {
+export type TimeSlotId = 'all' | 'happy' | 'other';
+
+export const TIME_SLOTS: { id: TimeSlotId; name: string }[] = [
+  { id: 'all', name: 'All day' },
+  { id: 'happy', name: `Happy hour ${HAPPY_HOUR.label}` },
+  { id: 'other', name: 'Outside happy hour' },
+];
+
+export function isHappyHour(hour: number | null): boolean {
+  return hour !== null && hour >= HAPPY_HOUR.start && hour < HAPPY_HOUR.end;
+}
+
+/** Whether an order hour falls in the chosen time slot (unknown hours only count for All day). */
+export function inTimeSlot(hour: number | null, slot: TimeSlotId): boolean {
+  if (slot === 'all') return true;
+  if (hour === null) return false;
+  return slot === 'happy' ? isHappyHour(hour) : !isHappyHour(hour);
+}
+
+/** Where an item is printed. */
+export interface MenuPlacement {
+  menu: string;
+  section: string;
+}
+
+/** One sellable item, merged across every menu it is printed on. */
+export interface MenuEntry {
+  /** Display name: the first name of its first listing */
+  name: string;
+  /** Every name it can have on the POS (display name included) */
+  names: string[];
+  placements: MenuPlacement[];
+}
+
+export interface ParsedMenu {
+  /** Menu names in printed order */
+  menus: string[];
+  /** Sections of each menu in printed order */
+  sections: Record<string, string[]>;
+  entries: MenuEntry[];
+}
+
+/** Display name and other POS names of a menu line ("Name | alias | alias"). */
+export function menuItemNames(entry: string): string[] {
+  return entry.split('|').map((part) => part.trim()).filter(Boolean);
+}
+
+const DEFAULT_MENU = 'My Menu';
+const DEFAULT_SECTION = 'Items';
+
+/**
+ * Read menu lines ("# Menu", "## Section", "Item | alias") into items.
+ * Lines that share any name, on the same or different menus, are one item.
+ */
+export function parseMenu(lines: string[]): ParsedMenu {
+  const menus: string[] = [];
+  const sections: Record<string, string[]> = {};
+  const entries: MenuEntry[] = [];
+  const byKey = new Map<string, MenuEntry>();
+  let menu = '';
+  let section = '';
+
+  const useMenu = (name: string) => {
+    menu = name;
+    section = '';
+    if (!sections[menu]) {
+      menus.push(menu);
+      sections[menu] = [];
+    }
+  };
+  const useSection = (name: string) => {
+    if (!menu) useMenu(DEFAULT_MENU);
+    section = name;
+    if (!sections[menu].includes(section)) sections[menu].push(section);
+  };
+
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (!line) continue;
+    const header = /^(#{1,2})\s*(.+)$/.exec(line);
+    if (header) {
+      if (header[1] === '#') useMenu(header[2].trim());
+      else useSection(header[2].trim());
+      continue;
+    }
+    const names = menuItemNames(line.replace(/^(?:[-•*]|\d+[.)])\s+/, ''));
+    const keys = names.map(normalizeItemName).filter(Boolean);
+    if (keys.length === 0) continue;
+    if (!section) useSection(DEFAULT_SECTION);
+
+    let entry = keys.map((k) => byKey.get(k)).find(Boolean);
+    if (!entry) {
+      entry = { name: names[0], names: [], placements: [] };
+      entries.push(entry);
+    }
+    for (const n of names) {
+      const k = normalizeItemName(n);
+      if (!k) continue;
+      if (!byKey.has(k)) byKey.set(k, entry);
+      if (!entry.names.includes(n)) entry.names.push(n);
+    }
+    if (!entry.placements.some((p) => p.menu === menu && p.section === section)) {
+      entry.placements.push({ menu, section });
+    }
+  }
+  return { menus, sections, entries };
+}
+
+/** Clean up pasted menu text: trims lines and drops blank ones. */
+export function parseMenuText(text: string): string[] {
+  return text
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line) =>
+      /^#/.test(line)
+        ? line
+        : menuItemNames(line.replace(/^(?:[-•*]|\d+[.)])\s+/, '')).join(' | ')
+    )
+    .filter(Boolean);
+}
+
+// v4: menus carry "# Menu" and "## Section" headers; older saved lists are dropped
+const STORAGE_KEY = 'pos-report-menu-lines-v4';
+
+/** The menu text as edited in this browser, or null for the printed menus. */
+export function loadCustomMenuLines(): string[] | null {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     const value: unknown = raw ? JSON.parse(raw) : null;
@@ -274,7 +455,7 @@ export function loadCustomMenuItems(): string[] | null {
   }
 }
 
-export function saveCustomMenuItems(value: string[] | null): void {
+export function saveCustomMenuLines(value: string[] | null): void {
   try {
     if (value) localStorage.setItem(STORAGE_KEY, JSON.stringify(value));
     else localStorage.removeItem(STORAGE_KEY);
@@ -283,36 +464,12 @@ export function saveCustomMenuItems(value: string[] | null): void {
   }
 }
 
-/** Turn pasted text (one item per line) into a clean, de-duplicated list. */
-export function parseMenuText(text: string): string[] {
-  const seen = new Set<string>();
-  const items: string[] = [];
-  for (const line of text.split(/\r?\n/)) {
-    const name = line
-      .replace(/^[\s\-•*\d.)]+/, '')
-      .split('|')
-      .map((part) => part.trim())
-      .filter(Boolean)
-      .join(' | ');
-    if (!name) continue;
-    const key = normalizeItemName(menuItemNames(name)[0]);
-    if (!key || seen.has(key)) continue;
-    seen.add(key);
-    items.push(name);
-  }
-  return items;
-}
-
 /** Words that only mark a serving variant, e.g. "Latte (Iced)" or "Chardonnay - Glass". */
 const VARIANT_WORDS = new Set([
   'hot', 'iced', 'ice', 'cold', 'glass', 'gls', 'bottle', 'btl', 'bt', 'carafe', 'pitcher',
   'regular', 'reg', 'large', 'lg', 'small', 'sm',
 ]);
 
-/** Display name and other POS names of a menu entry ("Name | alias | alias"). */
-export function menuItemNames(entry: string): string[] {
-  return entry.split('|').map((part) => part.trim()).filter(Boolean);
-}
 
 /** Loose key for the search box: ignores case, spaces and punctuation. */
 export function searchKey(text: string): string {
