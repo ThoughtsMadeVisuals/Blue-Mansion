@@ -51,9 +51,7 @@ export function computeComplimentary(
   dataset: ParsedDataset,
   filters: Pick<FilterState, 'dateFrom' | 'dateTo'>,
   outlets: Outlet[],
-  menuEntries: { name: string; names: string[] }[],
-  /** Outlets that hand out the complimentary menu; empty = every outlet */
-  menuOutlets: Outlet[] = []
+  menuEntries: { name: string; names: string[] }[]
 ): ComplimentaryResult {
   const byKey = new Map<string, ComplimentaryRow>();
   const menuRows: ComplimentaryRow[] = [];
@@ -100,8 +98,7 @@ export function computeComplimentary(
       continue;
     }
 
-    const menuHere = menuOutlets.length === 0 || menuOutlets.includes(line.outlet);
-    let row = menuHere ? byKey.get(key) : undefined;
+    let row = byKey.get(key);
     const onMenu = Boolean(row);
     if (!row) {
       row = other.get(key);

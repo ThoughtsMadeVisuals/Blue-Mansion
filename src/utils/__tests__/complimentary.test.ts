@@ -92,20 +92,4 @@ describe('complimentary drinks', () => {
     expect(r.otherRows.map((x) => [x.name, x.qty])).toEqual([['Oat Milk', 1]]);
     expect(r.hourly[18]).toBe(4);
   });
-
-  it('lists free Cool Down drinks keyed in at Mangga as other items when the card is Bar only', () => {
-    const r = computeComplimentary(
-      dataset([
-        line({ product: 'Mojito', qty: 2, outlet: 'Indigo Bar' }),
-        line({ product: 'Mojito', qty: 1, outlet: 'Mangga (Day)' }),
-      ]),
-      { dateFrom: '', dateTo: '' },
-      ['Indigo Bar', 'Mangga (Day)'],
-      coolDown,
-      ['Indigo Bar']
-    );
-    expect(r.menuQty).toBe(2);
-    expect(r.menuRows.find((x) => x.name === 'Mojito')!.mangga).toBe(0);
-    expect(r.otherRows.map((x) => [x.name, x.mangga])).toEqual([['Mojito', 1]]);
-  });
 });
