@@ -314,7 +314,20 @@ export const MENU_LINES: string[] = [
   'Longyu Grand Reserva Cabernet Sauvignon | Longyu Grand Reserva',
   'Koya XO Brandy 10 Years | Koya XO 10 Years | Koya XO 10',
   'Koya XO Brandy 15 Years | Koya XO 15 Years | Koya XO 15',
+
+  '# Cool Down (Complimentary)',
+  '## Complimentary drinks for two',
+  'Kwai Feh Lemongrass | Kwafei Lemongrass | Kwai Fei Lemongrass',
+  'Margarita',
+  'Tequila Sunrise',
+  'Cosmopolitan',
+  'Mojito',
+  'Caipiroska',
+  'Amaretto Sour',
 ];
+
+/** The menu that lists the complimentary welcome drinks. */
+export const COMPLIMENTARY_MENU = 'Cool Down (Complimentary)';
 
 /** Happy hour: 5pm to 7pm, i.e. orders in the 17:00 and 18:00 hours. */
 export const HAPPY_HOUR = { start: 17, end: 19, label: '5pm – 7pm' } as const;
@@ -342,6 +355,8 @@ export function inTimeSlot(hour: number | null, slot: TimeSlotId): boolean {
 export interface MenuPlacement {
   menu: string;
   section: string;
+  /** Position in the menu text, for printed order */
+  order: number;
 }
 
 /** One sellable item, merged across every menu it is printed on. */
@@ -395,7 +410,7 @@ export function parseMenu(lines: string[]): ParsedMenu {
     if (!sections[menu].includes(section)) sections[menu].push(section);
   };
 
-  for (const raw of lines) {
+  for (const [index, raw] of lines.entries()) {
     const line = raw.trim();
     if (!line) continue;
     const header = /^(#{1,2})\s*(.+)$/.exec(line);
@@ -421,10 +436,16 @@ export function parseMenu(lines: string[]): ParsedMenu {
       if (!entry.names.includes(n)) entry.names.push(n);
     }
     if (!entry.placements.some((p) => p.menu === menu && p.section === section)) {
-      entry.placements.push({ menu, section });
+      entry.placements.push({ menu, section, order: index });
     }
   }
   return { menus, sections, entries };
+}
+
+/** Items printed on one menu, in printed order. */
+export function entriesOnMenu(parsed: ParsedMenu, menu: string): MenuEntry[] {
+  const orderOn = (e: MenuEntry) => e.placements.find((p) => p.menu === menu)?.order ?? Infinity;
+  return parsed.entries.filter((e) => orderOn(e) !== Infinity).sort((a, b) => orderOn(a) - orderOn(b));
 }
 
 /** Clean up pasted menu text: trims lines and drops blank ones. */

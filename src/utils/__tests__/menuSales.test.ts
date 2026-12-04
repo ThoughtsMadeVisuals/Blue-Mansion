@@ -151,15 +151,15 @@ describe('parseMenu', () => {
     expect(m.sections['Mangga Menu']).toEqual(['Small Plates']);
     expect(m.entries.map((e) => e.name)).toEqual(['Parmesan & Truffle Fries', 'Mojito']);
     expect(m.entries[0].placements).toEqual([
-      { menu: 'All Day Dining', section: 'Snacks' },
-      { menu: 'Mangga Menu', section: 'Small Plates' },
+      { menu: 'All Day Dining', section: 'Snacks', order: 2 },
+      { menu: 'Mangga Menu', section: 'Small Plates', order: 5 },
     ]);
     expect(m.entries[0].names).toContain('Parmesan Truffle Fries');
   });
 
   it('puts items with no headers in a default menu', () => {
     const m = parseMenu(['Mojito']);
-    expect(m.entries[0].placements).toEqual([{ menu: 'My Menu', section: 'Items' }]);
+    expect(m.entries[0].placements).toEqual([{ menu: 'My Menu', section: 'Items', order: 0 }]);
   });
 });
 
@@ -186,8 +186,8 @@ describe('happy hour', () => {
 describe('printed menus', () => {
   const parsed = parseMenu(MENU_LINES);
 
-  it('has the four menus in printed order', () => {
-    expect(parsed.menus).toEqual(['All Day Dining', 'Mangga Menu', 'Beverage Menu', 'Happy Hour']);
+  it('has the menus in printed order', () => {
+    expect(parsed.menus).toEqual(['All Day Dining', 'Mangga Menu', 'Beverage Menu', 'Happy Hour', 'Cool Down (Complimentary)']);
   });
 
   it('keeps every printed item line as its own item or a deliberate repeat', () => {

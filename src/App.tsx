@@ -35,6 +35,7 @@ import { ReceiptsPanel } from './components/ReceiptsPanel';
 import { MethodologyPanel } from './components/MethodologyPanel';
 import { SalesByTypePanel } from './components/SalesByTypePanel';
 import { MenuItemsTab } from './components/MenuItemsTab';
+import { ComplimentaryTab } from './components/ComplimentaryTab';
 
 const INITIAL_FILTERS: FilterState = {
   outlets: [],
@@ -71,7 +72,7 @@ export function App() {
   const [notices, setNotices] = useState<Notice[]>([]);
   const [isMappingOpen, setIsMappingOpen] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<'report' | 'menu'>('report');
+  const [activeTab, setActiveTab] = useState<'report' | 'menu' | 'complimentary'>('report');
 
   const addNotice = (tone: Notice['tone'], text: string) =>
     setNotices((prev) => [...prev, { id: ++noticeSeq, tone, text }]);
@@ -356,6 +357,7 @@ export function App() {
                 [
                   ['report', 'Sales Report'],
                   ['menu', 'Menu Items'],
+                  ['complimentary', 'Complimentary'],
                 ] as const
               ).map(([key, label]) => (
                 <button
@@ -376,6 +378,7 @@ export function App() {
             </div>
 
             {activeTab === 'menu' && <MenuItemsTab dataset={dataset} filters={filters} />}
+            {activeTab === 'complimentary' && <ComplimentaryTab dataset={dataset} filters={filters} />}
 
             {activeTab === 'report' && (
             <>
