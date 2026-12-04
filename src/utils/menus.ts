@@ -1,24 +1,31 @@
 import type { Outlet } from '../types/pos';
 
-export type MenuId = 'mangga' | 'bar';
+/** Where the menu is sold: both outlets together, or one of them. */
+export type SalesPointId = 'all' | 'mangga' | 'bar';
 
-export interface MenuDefinition {
-  id: MenuId;
+export interface SalesPoint {
+  id: SalesPointId;
   name: string;
-  /** Which printed menu the list was taken from */
-  source: string;
-  /** POS outlets whose sales count toward this menu */
+  /** POS outlets whose sales count here */
   outlets: Outlet[];
-  /**
-   * Menu items as printed, one entry per item. An entry can list other POS
-   * names after "|", e.g. "Mango Juice | Mango". Empty = list every item the
-   * POS sold at the outlets above.
-   */
-  items: string[];
 }
 
-/** Mangga menu pages (small plates, mains, desserts, wine & beer, drinks). */
-const MANGGA_ITEMS: string[] = [
+export const MANGGA_OUTLETS: Outlet[] = ['Mangga (Day)', 'Mangga (Dinner)', 'Mangga'];
+export const BAR_OUTLETS: Outlet[] = ['Indigo Bar'];
+
+export const SALES_POINTS: SalesPoint[] = [
+  { id: 'all', name: 'Mangga + Bar', outlets: [...MANGGA_OUTLETS, ...BAR_OUTLETS] },
+  { id: 'mangga', name: 'Mangga', outlets: MANGGA_OUTLETS },
+  { id: 'bar', name: 'Bar', outlets: BAR_OUTLETS },
+];
+
+export const MENU_SOURCE = 'Mangga menu photos (shared by Mangga and the Bar)';
+
+/**
+ * The Mangga menu, sold at both Mangga and the Bar. Each entry can list other
+ * POS names after "|", e.g. "Mango Juice | Mango".
+ */
+export const MENU_ITEMS: string[] = [
   // Tea for Two
   'Tea for Two | Tea for Two (Afternoon Tea) | Tea for Two Afternoon Tea',
   // Small plates
@@ -31,6 +38,7 @@ const MANGGA_ITEMS: string[] = [
   'Chicken & Beef Satay',
   // Global comforts
   'Soup of the Day',
+  'Cream of Mushroom Soup | Mushroom Soup',
   'Caesar Salad',
   'Poached Chicken Breast (add-on) | Poached Chicken Breast | Add Poached Chicken Breast',
   'Wild-Caught Snapper Fish & Chips | Wild Caught Snapper Fish & Chips',
@@ -166,61 +174,24 @@ const MANGGA_ITEMS: string[] = [
   'White Wine Sangria',
 ];
 
-/** All Day Dining menu (served daily 11am - 5pm). */
-const BAR_ITEMS: string[] = [
-  'Tea for Two | Tea for Two (Afternoon Tea) | Tea for Two Afternoon Tea',
-  // Snacks
-  'Cream of Mushroom Soup | Mushroom Soup',
-  'Parmesan & Truffle Fries | Parmesan Truffle Fries',
-  'Cucur Jagung & Tempeh Goreng',
-  'Chicken & Beef Satay',
-  // Mains
-  'Hainanese Poached Chicken Rice',
-  'Nasi Goreng Kampung with Chicken Satay | Nasi Goreng Kampung with Satay | Nasi Goreng Kampung',
-  'Wild Caught Snapper Fish & Chips | Wild-Caught Snapper Fish & Chips',
-  'Berempah Chicken Burger with Rendang Emulsion | Berempah Chicken Burger',
-  'Signature Wagyu Cheeseburger',
-  'Penne al Pomodoro',
-  // Dessert
-  'Classic Tiramisu (with Kahlua) | Classic Tiramisu | Tiramisu',
-  'Zucchini & Olive Oil Rustic Cake',
-  'Onde Onde Cake',
-  'Locally Grown Warm Chocolate Decadent Cake | Warm Chocolate Decadent Cake',
-];
+// v3: one shared menu, so lists saved for separate menus before are dropped
+const STORAGE_KEY = 'pos-report-menu-items-v3';
 
-export const MENUS: MenuDefinition[] = [
-  {
-    id: 'mangga',
-    name: 'Mangga Menu',
-    source: 'Mangga menu photos (food, wine & beer, drinks)',
-    outlets: ['Mangga (Day)', 'Mangga (Dinner)', 'Mangga'],
-    items: MANGGA_ITEMS,
-  },
-  {
-    id: 'bar',
-    name: 'Bar Menu',
-    source: 'All Day Dining menu photo (11am - 5pm)',
-    outlets: ['Indigo Bar'],
-    items: BAR_ITEMS,
-  },
-];
-
-// v2: the printed menus became the defaults, so lists saved before are dropped
-const STORAGE_KEY = 'pos-report-menu-items-v2';
-
-/** Menu item lists edited in the app, keyed by menu id. */
-export function loadCustomMenuItems(): Partial<Record<MenuId, string[]>> {
+/** The menu list as edited in this browser, or null for the printed menu. */
+export function loadCustomMenuItems(): string[] | null {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? (JSON.parse(raw) as Partial<Record<MenuId, string[]>>) : {};
+    const value: unknown = raw ? JSON.parse(raw) : null;
+    return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : null;
   } catch {
-    return {};
+    return null;
   }
 }
 
-export function saveCustomMenuItems(value: Partial<Record<MenuId, string[]>>): void {
+export function saveCustomMenuItems(value: string[] | null): void {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(value));
+    if (value) localStorage.setItem(STORAGE_KEY, JSON.stringify(value));
+    else localStorage.removeItem(STORAGE_KEY);
   } catch {
     // Storage full or unavailable: the list still works for this visit
   }

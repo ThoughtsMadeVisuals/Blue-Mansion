@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ParsedDataset, PosOrderLine } from '../../types/pos';
 import { computeMenuSales } from '../menuSales';
-import { MENUS, menuItemNames, normalizeItemName, parseMenuText } from '../menus';
+import { MENU_ITEMS, menuItemNames, normalizeItemName, parseMenuText } from '../menus';
 
 let seq = 0;
 const line = (p: Partial<PosOrderLine>): PosOrderLine => ({
@@ -106,6 +106,21 @@ describe('computeMenuSales', () => {
     expect(r.offMenu).toEqual([]);
   });
 
+  it('splits the same menu between Mangga and the Bar', () => {
+    const shared = dataset([
+      line({ product: 'Mojito', qty: 2, outlet: 'Mangga (Dinner)', hour: 19 }),
+      line({ product: 'Mojito', qty: 5, outlet: 'Indigo Bar', hour: 21 }),
+    ]);
+    const at = (outlets: Parameters<typeof computeMenuSales>[2]) =>
+      computeMenuSales(shared, { dateFrom: '', dateTo: '' }, outlets, ['Mojito'])
+        .items[0];
+    expect(at(['Mangga (Dinner)']).qty).toBe(2);
+    expect(at(['Indigo Bar']).qty).toBe(5);
+    const both = at(['Mangga (Dinner)', 'Indigo Bar']);
+    expect(both.qty).toBe(7);
+    expect(both.peakHour?.hour).toBe(21);
+  });
+
   it('lists every item sold when the menu list is empty', () => {
     const r = computeMenuSales(ds, { dateFrom: '2026-11-01', dateTo: '' }, ['Indigo Bar'], []);
     expect(r.items.map((i) => [i.name, i.qty])).toEqual([
@@ -116,11 +131,11 @@ describe('computeMenuSales', () => {
   });
 });
 
-describe('printed menus', () => {
-  it.each(MENUS.map((m) => [m.name, m] as const))('%s has no item names that collide', (_, menu) => {
+describe('printed menu', () => {
+  it('has no item names that collide', () => {
     const owner = new Map<string, string>();
     const clashes: string[] = [];
-    for (const entry of menu.items) {
+    for (const entry of MENU_ITEMS) {
       const [display, ...aliases] = menuItemNames(entry);
       for (const n of [display, ...aliases]) {
         const key = normalizeItemName(n);
