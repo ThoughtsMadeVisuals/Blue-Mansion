@@ -34,6 +34,7 @@ import { OutletBreakdownPanel } from './components/OutletBreakdownPanel';
 import { ReceiptsPanel } from './components/ReceiptsPanel';
 import { MethodologyPanel } from './components/MethodologyPanel';
 import { SalesByTypePanel } from './components/SalesByTypePanel';
+import { MenuItemsTab } from './components/MenuItemsTab';
 
 const INITIAL_FILTERS: FilterState = {
   outlets: [],
@@ -70,6 +71,7 @@ export function App() {
   const [notices, setNotices] = useState<Notice[]>([]);
   const [isMappingOpen, setIsMappingOpen] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<'report' | 'menu'>('report');
 
   const addNotice = (tone: Notice['tone'], text: string) =>
     setNotices((prev) => [...prev, { id: ++noticeSeq, tone, text }]);
@@ -349,6 +351,34 @@ export function App() {
               onOpenMapping={() => setIsMappingOpen(true)}
             />
 
+            <div role="tablist" aria-label="Report views" className="flex gap-1 border-b border-slate-200 print:hidden">
+              {(
+                [
+                  ['report', 'Sales Report'],
+                  ['menu', 'Menu Items'],
+                ] as const
+              ).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === key}
+                  onClick={() => setActiveTab(key)}
+                  className={`-mb-px border-b-2 px-4 py-2 text-sm font-medium cursor-pointer ${
+                    activeTab === key
+                      ? 'border-indigo-600 text-indigo-700'
+                      : 'border-transparent text-slate-500 hover:text-slate-800'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            {activeTab === 'menu' && <MenuItemsTab dataset={dataset} filters={filters} />}
+
+            {activeTab === 'report' && (
+            <>
             <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-slate-200 pb-3">
               <div>
                 <h2 className="text-xl font-bold text-slate-900">
@@ -442,6 +472,8 @@ export function App() {
             <ReceiptsPanel report={report} outletLabel={outletLabel} />
 
             <MethodologyPanel dataset={dataset} report={report} filters={filters} />
+            </>
+            )}
 
             {isMappingOpen && (
               <MappingModal
