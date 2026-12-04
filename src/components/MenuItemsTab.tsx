@@ -11,6 +11,8 @@ import {
   type MenuPlacement,
   type TimeSlotId,
   type SalesPointId,
+  entryOutlets,
+  isBarOnlyMenu,
   loadCustomMenuLines,
   parseMenu,
   parseMenuText,
@@ -49,7 +51,10 @@ export const MenuItemsTab: React.FC<MenuItemsTabProps> = ({ dataset, filters }) 
 
   const menuLines = custom ?? MENU_LINES;
   const parsed = useMemo(() => parseMenu(menuLines), [menuLines]);
-  const menuItems = useMemo(() => parsed.entries.map((e) => e.names.join(' | ')), [parsed]);
+  const menuItems = useMemo(
+    () => parsed.entries.map((e) => ({ names: e.names.join(' | '), outlets: entryOutlets(parsed, e) })),
+    [parsed]
+  );
   const placementsOf = useMemo(
     () => new Map(parsed.entries.map((e) => [e.name, e.placements] as const)),
     [parsed]
@@ -195,7 +200,8 @@ export const MenuItemsTab: React.FC<MenuItemsTabProps> = ({ dataset, filters }) 
       </div>
 
       <p className="text-xs text-slate-500">
-        All menus are sold at both Mangga and the Bar. Counting sales at {point.outlets.join(', ')}
+        All Day Dining and the Mangga Menu are sold at both Mangga and the Bar; menus marked Bar only count Bar sales
+        only, so an item that is only on Bar menus never adds to Mangga. Counting sales at {point.outlets.join(', ')}
         {timeSlot === 'happy' ? ', ordered 5pm – 7pm' : timeSlot === 'other' ? ', ordered outside 5pm – 7pm' : ''}. Uses the
         date range above; the outlet, type and search filters above do not apply here. Refunds reduce the counts;
         cancelled and draft orders are left out.
@@ -242,7 +248,7 @@ export const MenuItemsTab: React.FC<MenuItemsTabProps> = ({ dataset, filters }) 
         {editing && (
           <div className="mt-3 space-y-2">
             <label htmlFor="menu-draft" className="block text-xs text-slate-600">
-              Start a menu with "# Menu name" and a section with "## Section", then one item per line. If the POS spells an item differently, add its POS name after a | (e.g. Mango Juice | Mango). An item listed on several menus is counted once. Matching ignores capitals, punctuation, POS codes like [J4] or (TBM), and words like Hot, Iced, Glass and Bottle.
+              Start a menu with "# Menu name" (add "@bar" at the end if only the Bar sells it) and a section with "## Section", then one item per line. If the POS spells an item differently, add its POS name after a | (e.g. Mango Juice | Mango). An item listed on several menus is counted once. Matching ignores capitals, punctuation, POS codes like [J4] or (TBM), and words like Hot, Iced, Glass and Bottle.
             </label>
             <textarea
               id="menu-draft"
@@ -304,6 +310,9 @@ export const MenuItemsTab: React.FC<MenuItemsTabProps> = ({ dataset, filters }) 
                 }`}
               >
                 {m === 'all' ? 'All menus' : m}
+                {m !== 'all' && isBarOnlyMenu(parsed, m) && (
+                  <span className="ml-1.5 rounded bg-indigo-100 px-1 py-0.5 text-[10px] font-semibold text-indigo-700">Bar only</span>
+                )}
                 <span className="ml-1.5 text-xs text-slate-400">{count}</span>
               </button>
             );

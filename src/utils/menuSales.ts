@@ -19,6 +19,12 @@ export interface MenuItemSales {
   peakHour: MenuHourPoint | null;
 }
 
+/**
+ * A menu item: "Name | alias | alias", optionally with the outlets that sell
+ * it. Sales of an item at any other outlet are left out entirely.
+ */
+export type MenuItemInput = string | { names: string; outlets: Outlet[] };
+
 export interface MenuSalesResult {
   /** One row per menu item (or per POS item when the menu list is empty) */
   items: MenuItemSales[];
@@ -61,13 +67,15 @@ export function computeMenuSales(
   dataset: ParsedDataset,
   filters: Pick<FilterState, 'dateFrom' | 'dateTo'>,
   outlets: Outlet[],
-  menuItems: string[],
+  menuItems: MenuItemInput[],
   timeSlot: TimeSlotId = 'all'
 ): MenuSalesResult {
   // Every name of a menu entry points at the same row; the first entry wins a shared name
   const menuRows = new Map<string, MenuItemSales>();
   const rows: MenuItemSales[] = [];
-  for (const entry of menuItems) {
+  const allowed = new Map<MenuItemSales, Outlet[]>();
+  for (const item of menuItems) {
+    const entry = typeof item === 'string' ? item : item.names;
     const names = menuItemNames(entry);
     if (names.length === 0) continue;
     const row = emptyRow(names[0]);
@@ -79,7 +87,10 @@ export function computeMenuSales(
         added = true;
       }
     }
-    if (added) rows.push(row);
+    if (added) {
+      rows.push(row);
+      if (typeof item !== 'string') allowed.set(row, item.outlets);
+    }
   }
   const listAll = rows.length === 0;
   const offMenu = new Map<string, MenuItemSales>();
@@ -97,6 +108,8 @@ export function computeMenuSales(
 
     const key = normalizeItemName(line.product);
     let row = menuRows.get(key);
+    // An item from a menu this outlet does not sell: not counted here at all
+    if (row && allowed.has(row) && !allowed.get(row)!.includes(line.outlet)) continue;
     if (!row) {
       const target = listAll ? menuRows : offMenu;
       row = target.get(key);

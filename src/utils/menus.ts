@@ -21,7 +21,7 @@ export const SALES_POINTS: SalesPoint[] = [
 
 /**
  * The printed menus, as text lines:
- *   "# Menu name"     starts a menu
+ *   "# Menu name"     starts a menu; add "@bar" or "@mangga" if only that outlet sells it
  *   "## Section"      starts a section of that menu
  *   "Item | alias"    an item; other POS names for it go after "|"
  * An item printed on several menus is listed under each one and counted once.
@@ -195,7 +195,7 @@ export const MENU_LINES: string[] = [
   'Red Wine Sangria',
   'White Wine Sangria',
 
-  '# Beverage Menu',
+  '# Beverage Menu @bar',
   '## Blue Mansion Specials',
   'Kwai Feh Lemongrass',
   "Hendrick's Special | Hendricks Special",
@@ -297,7 +297,7 @@ export const MENU_LINES: string[] = [
   'Americano',
   'Long Black',
 
-  '# Happy Hour',
+  '# Happy Hour @bar',
   '## 5 Beers in a Bucket',
   'Tiger Beer Bucket of 5 | Tiger Bucket | Tiger Beer Bucket | Happy Hour Tiger Bucket | HH Tiger Bucket',
   'Sapporo Bucket of 5 | Sapporo Bucket | Happy Hour Sapporo Bucket | HH Sapporo Bucket',
@@ -315,7 +315,7 @@ export const MENU_LINES: string[] = [
   'Koya XO Brandy 10 Years | Koya XO 10 Years | Koya XO 10',
   'Koya XO Brandy 15 Years | Koya XO 15 Years | Koya XO 15',
 
-  '# Cool Down (Complimentary)',
+  '# Cool Down (Complimentary) @bar',
   '## Complimentary drinks for two',
   'Kwai Feh Lemongrass | Kwafei Lemongrass | Kwai Fei Lemongrass',
   'Margarita',
@@ -371,6 +371,8 @@ export interface MenuEntry {
 export interface ParsedMenu {
   /** Menu names in printed order */
   menus: string[];
+  /** Outlets that sell each menu (both Mangga and the Bar unless marked @bar / @mangga) */
+  outlets: Record<string, Outlet[]>;
   /** Sections of each menu in printed order */
   sections: Record<string, string[]>;
   entries: MenuEntry[];
@@ -390,18 +392,25 @@ const DEFAULT_SECTION = 'Items';
  */
 export function parseMenu(lines: string[]): ParsedMenu {
   const menus: string[] = [];
+  const outlets: Record<string, Outlet[]> = {};
   const sections: Record<string, string[]> = {};
   const entries: MenuEntry[] = [];
   const byKey = new Map<string, MenuEntry>();
   let menu = '';
   let section = '';
 
-  const useMenu = (name: string) => {
-    menu = name;
+  const useMenu = (header: string) => {
+    const scope = /\s@(bar|mangga)\s*$/i.exec(header);
+    menu = scope ? header.slice(0, scope.index).trim() : header;
     section = '';
     if (!sections[menu]) {
       menus.push(menu);
       sections[menu] = [];
+      outlets[menu] = !scope
+        ? [...MANGGA_OUTLETS, ...BAR_OUTLETS]
+        : scope[1].toLowerCase() === 'bar'
+          ? BAR_OUTLETS
+          : MANGGA_OUTLETS;
     }
   };
   const useSection = (name: string) => {
@@ -439,7 +448,20 @@ export function parseMenu(lines: string[]): ParsedMenu {
       entry.placements.push({ menu, section, order: index });
     }
   }
-  return { menus, sections, entries };
+  return { menus, outlets, sections, entries };
+}
+
+/** Outlets whose sales count for an item: every outlet that sells a menu it is on. */
+export function entryOutlets(parsed: ParsedMenu, entry: MenuEntry): Outlet[] {
+  const set = new Set<Outlet>();
+  for (const p of entry.placements) for (const o of parsed.outlets[p.menu] ?? []) set.add(o);
+  return Array.from(set);
+}
+
+/** True when a menu is sold at the Bar only. */
+export function isBarOnlyMenu(parsed: ParsedMenu, menu: string): boolean {
+  const o = parsed.outlets[menu] ?? [];
+  return o.length > 0 && o.every((x) => BAR_OUTLETS.includes(x));
 }
 
 /** Items printed on one menu, in printed order. */

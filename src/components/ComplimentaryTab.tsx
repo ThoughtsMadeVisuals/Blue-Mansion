@@ -31,11 +31,16 @@ export const ComplimentaryTab: React.FC<ComplimentaryTabProps> = ({ dataset, fil
 
   // The menu list as edited on the Menu Items tab, or the printed menus
   const menuEntries = useMemo(() => {
-    return entriesOnMenu(parseMenu(loadCustomMenuLines() ?? MENU_LINES), COMPLIMENTARY_MENU);
+    const parsed = parseMenu(loadCustomMenuLines() ?? MENU_LINES);
+    return {
+      entries: entriesOnMenu(parsed, COMPLIMENTARY_MENU),
+      outlets: parsed.outlets[COMPLIMENTARY_MENU] ?? [],
+    };
   }, []);
 
   const result = useMemo(
-    () => computeComplimentary(dataset, filters, point.outlets, menuEntries),
+    () =>
+      computeComplimentary(dataset, filters, point.outlets, menuEntries.entries, menuEntries.outlets),
     [dataset, filters, point.outlets, menuEntries]
   );
 
@@ -84,7 +89,8 @@ export const ComplimentaryTab: React.FC<ComplimentaryTabProps> = ({ dataset, fil
         <span>
           An item counts as complimentary when it was keyed in with a quantity but a value of RM 0 on a valid order
           (refunds, cancelled and draft orders are left out). Drinks on the Cool Down card are listed first; anything
-          else keyed in at RM 0 is listed below them. Counting {point.outlets.join(', ')} within the date range above.
+          else keyed in at RM 0 is listed below them. The Cool Down card is a Bar menu, so free drinks keyed in at Mangga
+          are listed with the other items, not counted as Cool Down drinks. Counting {point.outlets.join(', ')} within the date range above.
         </span>
       </p>
 

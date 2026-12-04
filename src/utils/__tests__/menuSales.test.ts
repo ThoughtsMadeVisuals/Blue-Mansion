@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ParsedDataset, PosOrderLine } from '../../types/pos';
 import { computeMenuSales } from '../menuSales';
-import { MENU_LINES, inTimeSlot, normalizeItemName, parseMenu, parseMenuText } from '../menus';
+import { MENU_LINES, entryOutlets, inTimeSlot, isBarOnlyMenu, normalizeItemName, parseMenu, parseMenuText } from '../menus';
 
 let seq = 0;
 const line = (p: Partial<PosOrderLine>): PosOrderLine => ({
@@ -160,6 +160,52 @@ describe('parseMenu', () => {
   it('puts items with no headers in a default menu', () => {
     const m = parseMenu(['Mojito']);
     expect(m.entries[0].placements).toEqual([{ menu: 'My Menu', section: 'Items', order: 0 }]);
+  });
+});
+
+describe('Bar-only menus', () => {
+  const parsed = parseMenu([
+    '# Mangga Menu',
+    'Mojito',
+    'Latte',
+    '# Beverage Menu @bar',
+    'Mojito',
+    'Negroni',
+  ]);
+  const items = parsed.entries.map((e) => ({ names: e.names.join(' | '), outlets: entryOutlets(parsed, e) }));
+  const ds = dataset([
+    line({ product: 'Mojito', qty: 1, outlet: 'Mangga (Day)' }),
+    line({ product: 'Mojito', qty: 2, outlet: 'Indigo Bar' }),
+    line({ product: 'Negroni', qty: 4, outlet: 'Mangga (Dinner)' }),
+    line({ product: 'Negroni', qty: 3, outlet: 'Indigo Bar' }),
+  ]);
+  const qty = (outlets: Parameters<typeof computeMenuSales>[2], name: string) => {
+    const r = computeMenuSales(ds, { dateFrom: '', dateTo: '' }, outlets, items);
+    return { qty: r.items.find((i) => i.name === name)!.qty, offMenu: r.offMenu.length };
+  };
+
+  it('reads "@bar" after a menu name', () => {
+    expect(parsed.menus).toEqual(['Mangga Menu', 'Beverage Menu']);
+    expect(isBarOnlyMenu(parsed, 'Beverage Menu')).toBe(true);
+    expect(isBarOnlyMenu(parsed, 'Mangga Menu')).toBe(false);
+  });
+
+  it('never counts Mangga sales of an item that is only on Bar menus', () => {
+    expect(qty(['Mangga (Day)', 'Mangga (Dinner)'], 'Negroni')).toEqual({ qty: 0, offMenu: 0 });
+    expect(qty(['Mangga (Day)', 'Mangga (Dinner)', 'Indigo Bar'], 'Negroni').qty).toBe(3);
+  });
+
+  it('keeps counting both outlets for an item also on a shared menu', () => {
+    expect(qty(['Mangga (Day)', 'Mangga (Dinner)', 'Indigo Bar'], 'Mojito').qty).toBe(3);
+  });
+
+  it('marks the Beverage, Happy Hour and Cool Down menus as Bar only', () => {
+    const printed = parseMenu(MENU_LINES);
+    expect(printed.menus.filter((m) => isBarOnlyMenu(printed, m))).toEqual([
+      'Beverage Menu',
+      'Happy Hour',
+      'Cool Down (Complimentary)',
+    ]);
   });
 });
 
