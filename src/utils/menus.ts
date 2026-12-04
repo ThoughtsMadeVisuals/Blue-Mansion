@@ -19,7 +19,7 @@ export const SALES_POINTS: SalesPoint[] = [
   { id: 'bar', name: 'Bar', outlets: BAR_OUTLETS },
 ];
 
-export const MENU_SOURCE = 'Mangga menu photos (shared by Mangga and the Bar)';
+export const MENU_SOURCE = 'Mangga menu and Bar drinks menu photos (shared by Mangga and the Bar)';
 
 /**
  * The Mangga menu, sold at both Mangga and the Bar. Each entry can list other
@@ -76,7 +76,7 @@ export const MENU_ITEMS: string[] = [
   'Heineken',
   'Somersby Apple Cider | Somersby',
   // Liqueurs
-  'Jameson Irish Whiskey | Jameson',
+  'Jameson Irish Whiskey | Jameson | Jameson Whiskey',
   "Hendrick's Gin | Hendricks Gin",
   // House wines (glass or bottle)
   'Angove Long Row Chardonnay',
@@ -172,6 +172,92 @@ export const MENU_ITEMS: string[] = [
   // Sangria pitchers
   'Red Wine Sangria',
   'White Wine Sangria',
+
+  // ---- Bar drinks menu (grey folder) ----
+  // Items already listed above (Mojito, Margarita, Tom Collins, Cosmopolitan,
+  // Tequila Sunrise, Long Island Iced Tea, Irish Coffee, Hendrick's Gin, Tiger,
+  // Jameson, the juices and coffees) are not repeated.
+  // Blue Mansion specials
+  'Kwai Feh Lemongrass',
+  "Hendrick's Special | Hendricks Special",
+  'Singapore Sling',
+  'Midori Melon Ball',
+  // Cocktails
+  'Caipiroska',
+  'Moscow Mule',
+  'Amaretto Sour',
+  'Negroni',
+  'Espresso Martini',
+  'Caipirinha',
+  'Daiquiri',
+  'Melon Aperol',
+  'Whiskey Sour | Whisky Sour',
+  'Old Fashioned',
+  'Classic Martini | Martini',
+  'Aperol Sour',
+  'Piña Colada | Pina Colada',
+  "Hendrick's Tonic | Hendricks Tonic",
+  // Digestifs
+  'White Russian',
+  'Hot Toddy',
+  // Spirits
+  'Kahlua',
+  'Malibu',
+  "Bailey's Irish Cream | Baileys Irish Cream | Baileys",
+  'Grand Marnier',
+  'Amaretto',
+  'Cointreau',
+  'Camino Tequila',
+  'Absolut Vodka',
+  "Jack Daniel's Whiskey | Jack Daniels Whiskey | Jack Daniels",
+  'Bacardi Rum | Bacardi',
+  'Hennessy VSOP Cognac | Hennessy VSOP',
+  // Single malts (glass or bottle)
+  'Glenfiddich 12 Years | Glenfiddich 12',
+  'Glenfiddich 15 Years | Glenfiddich 15',
+  'The Singleton 12 Years | Singleton 12 Years | Singleton 12',
+  'The Macallan Double Cask 12 Years | Macallan Double Cask 12 Years | Macallan 12',
+  'Suntory Kakubin | Kakubin',
+  'The Glenlivet 12 Years | Glenlivet 12 Years | Glenlivet 12',
+  // Gin (glass or bottle)
+  'The Botanist | Botanist',
+  'Bombay Sapphire',
+  'Tanqueray No 10 | Tanqueray No. 10 | Tanqueray',
+  // Beers (bottle or bucket of 5)
+  'Sapporo',
+  'Sapporo Bucket of 5 | Sapporo Bucket',
+  '1664 Kronenbourg Blanc | Kronenbourg 1664 Blanc | Kronenbourg Blanc | 1664 Blanc',
+  '1664 Kronenbourg Blanc Bucket of 5 | Kronenbourg Bucket | 1664 Bucket',
+  // Waters
+  'Acquapura Sparkling Water | Sparkling Water',
+  'Acquapura Still Water | Still Water | Mineral Water',
+  // Fresh juices (Orange, Apple, Watermelon and Pineapple are listed above)
+  'Lime Juice | Lime | Fresh Lime Juice',
+  'Lemon Juice | Lemon | Fresh Lemon Juice',
+  // Milkshakes
+  'Chocolate Milkshake | Chocolate Shake',
+  'Vanilla Milkshake | Vanilla Shake',
+  'Peanut Butter Milkshake | Peanut Butter Shake',
+  // Frappes
+  'Orange Frappe',
+  'Pineapple Frappe',
+  'Watermelon Frappe',
+  // Iced drinks
+  'Mint & Lime Soda',
+  'PM Tea',
+  'Shirley Temple',
+  'Pineapple, Ginger & Lime',
+  'Iced Lemon Tea | Lemon Tea',
+  'Chilled Nutmeg Juice | Nutmeg Juice',
+  'Coke | Coca Cola | Coca-Cola',
+  'Diet Coke | Coke Zero',
+  'Sprite',
+  'Tonic Water | Tonic',
+  'Soda Water | Soda',
+  'Ginger Ale',
+  // Specialty coffees (Espresso, Cappuccino, Latte and Americano are listed above)
+  'Doppio | Double Espresso',
+  'Long Black',
 ];
 
 // v3: one shared menu, so lists saved for separate menus before are dropped
