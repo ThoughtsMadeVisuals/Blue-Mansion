@@ -34,6 +34,16 @@ import { OutletBreakdownPanel } from './components/OutletBreakdownPanel';
 import { ReceiptsPanel } from './components/ReceiptsPanel';
 import { MethodologyPanel } from './components/MethodologyPanel';
 import { SalesByTypePanel } from './components/SalesByTypePanel';
+import { CostingPanel } from './components/CostingPanel';
+import {
+  clearItemCosts,
+  loadItemCosts,
+  loadTargetCostPct,
+  parseCostFile,
+  saveItemCosts,
+  saveTargetCostPct,
+  type ItemCosts,
+} from './utils/costing';
 
 const INITIAL_FILTERS: FilterState = {
   outlets: [],
@@ -70,6 +80,8 @@ export function App() {
   const [notices, setNotices] = useState<Notice[]>([]);
   const [isMappingOpen, setIsMappingOpen] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState<string | null>(null);
+  const [itemCosts, setItemCosts] = useState<ItemCosts>(() => loadItemCosts());
+  const [targetCostPct, setTargetCostPct] = useState<number>(() => loadTargetCostPct());
 
   const addNotice = (tone: Notice['tone'], text: string) =>
     setNotices((prev) => [...prev, { id: ++noticeSeq, tone, text }]);
@@ -187,7 +199,7 @@ export function App() {
   const handleResetAll = () => {
     if (
       !window.confirm(
-        'Reset the whole app? This removes every loaded file, your mapping rules and all filters from this browser.'
+        'Reset the whole app? This removes every loaded file, your mapping rules, item costs and all filters from this browser.'
       )
     ) {
       return;
@@ -198,8 +210,44 @@ export function App() {
     setIsMappingOpen(false);
     clearMappingRules();
     setRules(createDefaultMappingRules());
+    clearItemCosts();
+    setItemCosts({});
+    setTargetCostPct(loadTargetCostPct());
     void clearAllStoredData();
     setNotices([{ id: ++noticeSeq, tone: 'info', text: 'App reset. All data has been cleared.' }]);
+  };
+
+  const commitCosts = (next: ItemCosts) => {
+    setItemCosts(next);
+    saveItemCosts(next);
+  };
+
+  const handleChangeCost = (product: string, cost: number | null) => {
+    const next = { ...itemCosts };
+    if (cost === null) delete next[product];
+    else next[product] = cost;
+    commitCosts(next);
+  };
+
+  const handleImportCosts = async (file: File) => {
+    try {
+      const result = await parseCostFile(file);
+      const count = Object.keys(result.costs).length;
+      if (count === 0) {
+        addNotice('warning', `"${file.name}" has no rows with both an item name and a cost.`);
+        return;
+      }
+      commitCosts({ ...itemCosts, ...result.costs });
+      addNotice(
+        'info',
+        `Imported ${count.toLocaleString('en-US')} unit costs from "${file.name}" (item column "${result.itemColumn}", cost column "${result.costColumn}"${result.skipped > 0 ? `; ${result.skipped} rows skipped with no item or cost` : ''}).`
+      );
+    } catch (err) {
+      addNotice(
+        'error',
+        `Could not import costs from "${file.name}": ${err instanceof Error ? err.message : 'unknown error'}`
+      );
+    }
   };
 
   const handleSaveRules = (nextRules: MappingRules) => {
@@ -437,6 +485,19 @@ export function App() {
               outletLabel={outletLabel}
               selectedProduct={selectedProduct}
               onSelectProduct={setSelectedProduct}
+            />
+
+            <CostingPanel
+              items={report.salesByItem}
+              outletLabel={outletLabel}
+              costs={itemCosts}
+              targetCostPct={targetCostPct}
+              onChangeCost={handleChangeCost}
+              onImportFile={(file) => void handleImportCosts(file)}
+              onChangeTarget={(pct) => {
+                setTargetCostPct(pct);
+                saveTargetCostPct(pct);
+              }}
             />
 
             <ReceiptsPanel report={report} outletLabel={outletLabel} />
