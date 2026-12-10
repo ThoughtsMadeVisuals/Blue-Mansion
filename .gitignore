@@ -27,3 +27,6 @@ npm-debug.log*
 *.xlsx
 *.xls
 *.pdf
+
+# Beverage costing template (not POS data)
+!Beverage_Costing.xlsx
