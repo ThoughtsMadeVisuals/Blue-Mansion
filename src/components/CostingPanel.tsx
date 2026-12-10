@@ -1,26 +1,34 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, ArrowUpDown, Calculator, Download, Search, Upload } from 'lucide-react';
+import { ArrowDown, ArrowUp, ArrowUpDown, Calculator, Download, Package, Search, Trash2, Upload } from 'lucide-react';
 import type { FoodBevType } from '../types/pos';
 import type { ItemAggRow } from '../utils/aggregator';
 import {
   buildCostingRows,
   costingToCsv,
+  countIngredients,
   parseCostValue,
   summarizeCosting,
   type CostingRow,
-  type ItemCosts,
+  type CostResolver,
+  type CostSource,
 } from '../utils/costing';
+import { stockKind, type CostSheet, type ServingSettings } from '../utils/costSheet';
 import { formatInt, formatRM, formatShortCategory } from '../utils/formatters';
 import { TYPE_BADGE } from '../utils/itemTypes';
 
 interface CostingPanelProps {
   items: ItemAggRow[];
   outletLabel: string;
-  costs: ItemCosts;
+  resolve: CostResolver;
   targetCostPct: number;
   onChangeCost: (product: string, cost: number | null) => void;
   onImportFile: (file: File) => void;
   onChangeTarget: (pct: number) => void;
+  /** Imported stock / inventory cost list, if any */
+  sheet: CostSheet | null;
+  servings: ServingSettings;
+  onChangeServings: (value: ServingSettings) => void;
+  onRemoveSheet: () => void;
 }
 
 type SortField =
@@ -49,13 +57,28 @@ export const signTone = (v: number | null) =>
   v === null ? 'text-slate-300' : v < 0 ? 'text-rose-600' : 'text-slate-900';
 
 /** Unit cost box: typing is kept locally and saved on Enter or leaving the box. */
+const show = (v: number | null) => (v === null ? '' : String(Math.round(v * 100) / 100));
+
+/** Short label under a cost box saying where the cost came from. */
+function sourceLabel(source: CostSource | null | undefined, note?: string): string | null {
+  if (source === 'mixed') return 'stock + typed';
+  if (source !== 'stock') return null;
+  const how = note?.split(' · ').pop() ?? '';
+  const split = /÷ (\d+) (glasses|shots)/.exec(how);
+  return split ? `stock ÷${split[1]} ${split[2]}` : 'stock list';
+}
+
 export const CostInput: React.FC<{
   product: string;
   value: number | null;
   onCommit: (product: string, cost: number | null) => void;
-}> = ({ product, value, onCommit }) => {
-  const [draft, setDraft] = useState(value === null ? '' : String(value));
-  useEffect(() => setDraft(value === null ? '' : String(value)), [value]);
+  source?: CostSource | null;
+  note?: string;
+}> = ({ product, value, onCommit, source, note }) => {
+  const [draft, setDraft] = useState(show(value));
+  useEffect(() => setDraft(show(value)), [value]);
+  const fromStock = source === 'stock' || source === 'mixed';
+  const label = sourceLabel(source, note);
 
   const commit = () => {
     const trimmed = draft.trim();
@@ -64,10 +87,11 @@ export const CostInput: React.FC<{
       setDraft(value === null ? '' : String(value));
       return;
     }
-    if (next !== value) onCommit(product, next);
+    if (next !== (value === null ? null : Number(show(value)))) onCommit(product, next);
   };
 
   return (
+    <span className="inline-flex flex-col items-end" title={note ?? (source === 'manual' ? 'Typed in' : undefined)}>
     <input
       type="text"
       inputMode="decimal"
@@ -85,21 +109,32 @@ export const CostInput: React.FC<{
       }}
       onClick={(e) => e.stopPropagation()}
       className={`w-20 rounded-md border px-2 py-1 text-right tabular-nums focus:border-indigo-400 focus:outline-none focus:ring-1 focus:ring-indigo-200 print:border-0 ${
-        value === null ? 'border-amber-200 bg-amber-50/50' : 'border-slate-200 bg-white'
+        value === null
+          ? 'border-amber-200 bg-amber-50/50'
+          : fromStock
+            ? 'border-sky-200 bg-sky-50/60 text-sky-800'
+            : 'border-slate-200 bg-white'
       }`}
     />
+    {label && <span className="mt-0.5 whitespace-nowrap text-[9px] text-sky-600">{label}</span>}
+    </span>
   );
 };
 
 export const CostingPanel: React.FC<CostingPanelProps> = ({
   items,
   outletLabel,
-  costs,
+  resolve,
   targetCostPct,
   onChangeCost,
   onImportFile,
   onChangeTarget,
+  sheet,
+  servings,
+  onChangeServings,
+  onRemoveSheet,
 }) => {
+  const [showUnmatched, setShowUnmatched] = useState(false);
   const [sortField, setSortField] = useState<SortField>('sales');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
   const [pageSize, setPageSize] = useState(50);
@@ -108,7 +143,7 @@ export const CostingPanel: React.FC<CostingPanelProps> = ({
   const [missingOnly, setMissingOnly] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const allRows = useMemo(() => buildCostingRows(items, costs), [items, costs]);
+  const allRows = useMemo(() => buildCostingRows(items, resolve), [items, resolve]);
   const types = useMemo(
     () => Array.from(new Set(allRows.map((r) => r.foodBev))).sort(),
     [allRows]
@@ -268,6 +303,24 @@ export const CostingPanel: React.FC<CostingPanelProps> = ({
         </div>
       </div>
 
+      {sheet ? (
+        <StockListBox
+          sheet={sheet}
+          rows={allRows}
+          servings={servings}
+          onChangeServings={onChangeServings}
+          onRemove={onRemoveSheet}
+          showUnmatched={showUnmatched}
+          onToggleUnmatched={() => setShowUnmatched((v) => !v)}
+        />
+      ) : (
+        <p className="mb-4 rounded-xl border border-dashed border-slate-200 p-3 text-xs text-slate-500 print:hidden">
+          Tip: import your monthly inventory report (with a "Cost Price" column) with <strong>Import costs</strong>.
+          Bottled drinks are matched by name; wine and spirits bottles are split into glasses or shots; raw
+          ingredients are left out. Costs you type yourself always come first.
+        </p>
+      )}
+
       <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-5">
         {tiles.map((t) => (
           <div key={t.label} className="rounded-xl border border-slate-100 bg-slate-50/60 p-3">
@@ -384,7 +437,7 @@ export const CostingPanel: React.FC<CostingPanelProps> = ({
                     {formatRM(r.avgPrice)}
                   </td>
                   <td className="px-3 py-1.5 text-right">
-                    <CostInput product={r.product} value={r.unitCost} onCommit={onChangeCost} />
+                    <CostInput product={r.product} value={r.unitCost} onCommit={onChangeCost} source={r.costSource} note={r.costNote} />
                   </td>
                   <td className={`px-3 py-2 text-right tabular-nums ${signTone(r.unitProfit)}`}>
                     {r.unitProfit === null ? '—' : formatRM(r.unitProfit)}
@@ -437,9 +490,98 @@ export const CostingPanel: React.FC<CostingPanelProps> = ({
 
       <p className="mt-3 text-[11px] text-slate-400">
         Cost % = total cost ÷ total sales. Green is at or under the target, amber is up to 10
-        points over, red is more than 10 points over. Discount lines are left out. Costs are saved
-        in this browser and matched by item name.
+        points over, red is more than 10 points over. Discount lines are left out. Blue costs come
+        from the stock list (hover to see how); white ones were typed in and take priority. Costs are
+        saved in this browser.
       </p>
     </section>
+  );
+};
+
+/** Summary of the imported stock list: what matched, and serving sizes. */
+const StockListBox: React.FC<{
+  sheet: CostSheet;
+  rows: CostingRow[];
+  servings: ServingSettings;
+  onChangeServings: (value: ServingSettings) => void;
+  onRemove: () => void;
+  showUnmatched: boolean;
+  onToggleUnmatched: () => void;
+}> = ({ sheet, rows, servings, onChangeServings, onRemove, showUnmatched, onToggleUnmatched }) => {
+  const used = new Set<string>();
+  let costedFromStock = 0;
+  for (const r of rows) {
+    if (r.costSource !== 'stock' || !r.costNote) continue;
+    costedFromStock += 1;
+    const m = /^Stock list: (.*) · /.exec(r.costNote);
+    if (m) used.add(m[1]);
+  }
+  const ingredients = countIngredients(sheet.items);
+  const unmatched = sheet.items.filter(
+    (i) => !used.has(i.name) && stockKind(i.category) !== 'ingredient'
+  );
+  const num = (key: keyof ServingSettings, label: string) => (
+    <label className="inline-flex items-center gap-1.5">
+      {label}
+      <input
+        type="number"
+        min={1}
+        max={200}
+        value={servings[key]}
+        onChange={(e) => {
+          const n = Number(e.target.value);
+          if (n > 0 && n < 1000) onChangeServings({ ...servings, [key]: n });
+        }}
+        className="w-14 rounded-md border border-slate-200 bg-white px-1.5 py-0.5 text-right tabular-nums"
+      />
+    </label>
+  );
+  return (
+    <div className="mb-4 rounded-xl border border-sky-100 bg-sky-50/50 p-3 text-xs text-slate-700">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <span className="inline-flex items-center gap-1.5 font-medium text-slate-900">
+          <Package className="h-3.5 w-3.5 text-sky-600" />
+          Stock list: {sheet.fileName}
+        </span>
+        <span>
+          {sheet.items.length} stock items · gives a cost to <strong>{costedFromStock}</strong> items sold here
+        </span>
+        <span className="text-slate-500">{ingredients} raw ingredients not used (need a recipe)</span>
+        <span className="ml-auto inline-flex flex-wrap items-center gap-3 print:hidden">
+          {num('glassesPerBottle', 'Wine glasses / bottle')}
+          {num('shotsPerBottle', 'Spirit shots / bottle')}
+          <button
+            type="button"
+            onClick={() => {
+              if (window.confirm(`Remove the stock list "${sheet.fileName}"? Costs you typed in are kept.`)) onRemove();
+            }}
+            className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-rose-700 hover:bg-rose-50 cursor-pointer"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+            Remove
+          </button>
+        </span>
+      </div>
+      {unmatched.length > 0 && (
+        <div className="mt-2">
+          <button type="button" onClick={onToggleUnmatched} className="text-sky-700 underline-offset-2 hover:underline cursor-pointer">
+            {showUnmatched ? 'Hide' : 'Show'} {unmatched.length} stock items with no match among the items sold here
+          </button>
+          {showUnmatched && (
+            <ul className="mt-1.5 columns-1 gap-6 text-slate-600 sm:columns-2 lg:columns-3">
+              {unmatched.map((i) => (
+                <li key={i.name}>
+                  {i.name} <span className="text-slate-400">· {i.category} · {formatRM(i.cost)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="mt-1 text-[11px] text-slate-500">
+            Not sold in this period, or spelled differently in the POS: type its cost in the table, or add the POS
+            spelling to the stock list.
+          </p>
+        </div>
+      )}
+    </div>
   );
 };

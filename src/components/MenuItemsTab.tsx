@@ -19,14 +19,14 @@ import {
 } from '../utils/menus';
 import { computeMenuSales, type MenuItemSales, type MenuSalesResult } from '../utils/menuSales';
 import { formatInt, formatRM } from '../utils/formatters';
-import { costFigures, menuItemCost, summarizeCosting, type ItemCosts } from '../utils/costing';
+import { menuCostFigures, summarizeCosting, type CostResolver } from '../utils/costing';
 import { CostInput, costPctTone, signTone } from './CostingPanel';
 
 interface MenuItemsTabProps {
   dataset: ParsedDataset;
   filters: FilterState;
-  /** Unit costs shared with the report's costing list */
-  costs: ItemCosts;
+  /** Cost per item sold: typed-in costs, then the stock list */
+  resolve: CostResolver;
   targetCostPct: number;
   /** Save one unit cost under each of the given item names (or clear it) */
   onChangeCost: (names: string[], cost: number | null) => void;
@@ -34,7 +34,7 @@ interface MenuItemsTabProps {
 
 /** Costing columns for the item list; null when costing is hidden. */
 interface CostingView {
-  costOf: (r: MenuItemSales) => number | null;
+  figures: (r: MenuItemSales) => ReturnType<typeof menuCostFigures>;
   onChange: (r: MenuItemSales, cost: number | null) => void;
   target: number;
 }
@@ -49,7 +49,7 @@ interface Split {
   bar?: MenuItemSales;
 }
 
-export const MenuItemsTab: React.FC<MenuItemsTabProps> = ({ dataset, filters, costs, targetCostPct, onChangeCost }) => {
+export const MenuItemsTab: React.FC<MenuItemsTabProps> = ({ dataset, filters, resolve, targetCostPct, onChangeCost }) => {
   const [pointId, setPointId] = useState<SalesPointId>('all');
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<string | null>(null);
@@ -108,16 +108,16 @@ export const MenuItemsTab: React.FC<MenuItemsTabProps> = ({ dataset, filters, co
     bar: sum(menuRows, (r) => splitOf(r.name).bar?.qty ?? 0),
   };
 
-  const costOf = (r: MenuItemSales) => menuItemCost(r.name, r.posNames, costs);
+  const figures = (r: MenuItemSales) => menuCostFigures(r, resolve);
   const costing: CostingView | null = showCosting
     ? {
-        costOf,
+        figures,
         // Saved under the menu name and every POS name, so the report's costing list finds it too
         onChange: (r, cost) => onChangeCost(Array.from(new Set([r.name, ...r.posNames])), cost),
         target: targetCostPct,
       }
     : null;
-  const costSummary = summarizeCosting(menuRows.map((r) => costFigures(r.qty, r.sales, costOf(r))));
+  const costSummary = summarizeCosting(showCosting ? menuRows.map(figures) : []);
 
   // Menu > section > items (an item printed on several menus shows under each)
   const groups = (activeMenu === 'all' ? parsed.menus : [activeMenu]).map((menu) => ({
@@ -397,8 +397,9 @@ export const MenuItemsTab: React.FC<MenuItemsTabProps> = ({ dataset, filters, co
       {showCosting && (
         <div className="flex flex-wrap items-center gap-2 rounded-xl border border-indigo-100 bg-indigo-50/50 p-3 text-xs text-slate-600">
           <span>
-            Selling price = average charged per item (sales ÷ qty). Type a unit cost in the list; it is shared with the
-            costing list on the Report tab.
+            Selling price = average charged per item (sales ÷ qty). Blue costs come from the imported stock list
+            (hover for how); type a cost to replace one. Costs are shared with the costing list on the Report tab,
+            where you can import the stock list.
           </span>
           <span className="ml-auto rounded-lg bg-white px-3 py-1.5 ring-1 ring-slate-200">
             Total cost: <strong className="text-slate-900">{formatRM(costSummary.totalCost)}</strong>
@@ -597,13 +598,19 @@ const ItemRows: React.FC<{
 );
 
 const CostCells: React.FC<{ row: MenuItemSales; costing: CostingView }> = ({ row, costing }) => {
-  const f = costFigures(row.qty, row.sales, costing.costOf(row));
+  const f = costing.figures(row);
   const dim = row.qty === 0 ? 'text-slate-400' : 'text-slate-700';
   return (
     <>
       <td className={`px-2 py-2 text-right tabular-nums ${dim}`}>{row.qty === 0 ? '–' : formatRM(f.avgPrice)}</td>
       <td className="px-2 py-1.5 text-right" onClick={(e) => e.stopPropagation()}>
-        <CostInput product={row.name} value={f.unitCost} onCommit={(_, cost) => costing.onChange(row, cost)} />
+        <CostInput
+          product={row.name}
+          value={f.unitCost}
+          onCommit={(_, cost) => costing.onChange(row, cost)}
+          source={f.costSource}
+          note={f.costNote}
+        />
       </td>
       <td className={`px-2 py-2 text-right tabular-nums ${row.qty === 0 ? 'text-slate-300' : signTone(f.unitProfit)}`}>
         {f.unitProfit === null || row.qty === 0 ? '–' : formatRM(f.unitProfit)}

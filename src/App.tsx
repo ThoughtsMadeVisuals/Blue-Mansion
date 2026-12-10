@@ -39,11 +39,23 @@ import {
   clearItemCosts,
   loadItemCosts,
   loadTargetCostPct,
+  makeCostResolver,
+  countIngredients,
   parseCostFile,
   saveItemCosts,
   saveTargetCostPct,
   type ItemCosts,
 } from './utils/costing';
+import {
+  type CostSheet,
+  type ServingSettings,
+  clearCostSheet,
+  loadCostSheet,
+  loadServings,
+  saveCostSheet,
+  saveServings,
+} from './utils/costSheet';
+import { loadCustomMenuLines } from './utils/menus';
 import { MenuItemsTab } from './components/MenuItemsTab';
 import { ComplimentaryTab } from './components/ComplimentaryTab';
 
@@ -84,7 +96,14 @@ export function App() {
   const [selectedProduct, setSelectedProduct] = useState<string | null>(null);
   const [itemCosts, setItemCosts] = useState<ItemCosts>(() => loadItemCosts());
   const [targetCostPct, setTargetCostPct] = useState<number>(() => loadTargetCostPct());
+  const [costSheet, setCostSheet] = useState<CostSheet | null>(() => loadCostSheet());
+  const [servings, setServings] = useState<ServingSettings>(() => loadServings());
   const [activeTab, setActiveTab] = useState<'report' | 'menu' | 'complimentary'>('report');
+  const resolveCost = useMemo(
+    () => makeCostResolver(itemCosts, costSheet, servings, loadCustomMenuLines() ?? undefined),
+    // The menu list is read when costs change; edits to it apply on the next change or reload
+    [itemCosts, costSheet, servings, activeTab]
+  );
 
   const addNotice = (tone: Notice['tone'], text: string) =>
     setNotices((prev) => [...prev, { id: ++noticeSeq, tone, text }]);
@@ -215,6 +234,9 @@ export function App() {
     setRules(createDefaultMappingRules());
     clearItemCosts();
     setItemCosts({});
+    clearCostSheet();
+    setCostSheet(null);
+    setServings(loadServings());
     setTargetCostPct(loadTargetCostPct());
     void clearAllStoredData();
     setNotices([{ id: ++noticeSeq, tone: 'info', text: 'App reset. All data has been cleared.' }]);
@@ -238,6 +260,21 @@ export function App() {
   const handleImportCosts = async (file: File) => {
     try {
       const result = await parseCostFile(file);
+      if (result.kind === 'sheet') {
+        if (result.items.length === 0) {
+          addNotice('warning', `"${file.name}" has no rows with both an item name and a cost.`);
+          return;
+        }
+        const sheet: CostSheet = { fileName: file.name, importedAt: new Date().toISOString(), items: result.items };
+        setCostSheet(sheet);
+        saveCostSheet(sheet);
+        const ingredients = countIngredients(result.items);
+        addNotice(
+          'info',
+          `Imported the stock list "${file.name}": ${result.items.length} items with a cost (from column "${result.costColumn}")${ingredients > 0 ? `, of which ${ingredients} are raw ingredients and are not matched to items sold` : ''}. Costs you typed in still come first.`
+        );
+        return;
+      }
       const count = Object.keys(result.costs).length;
       if (count === 0) {
         addNotice('warning', `"${file.name}" has no rows with both an item name and a cost.`);
@@ -432,7 +469,7 @@ export function App() {
               <MenuItemsTab
                 dataset={dataset}
                 filters={filters}
-                costs={itemCosts}
+                resolve={resolveCost}
                 targetCostPct={targetCostPct}
                 onChangeCost={handleChangeCosts}
               />
@@ -534,9 +571,19 @@ export function App() {
             <CostingPanel
               items={report.salesByItem}
               outletLabel={outletLabel}
-              costs={itemCosts}
+              resolve={resolveCost}
               targetCostPct={targetCostPct}
               onChangeCost={handleChangeCost}
+              sheet={costSheet}
+              servings={servings}
+              onChangeServings={(v) => {
+                setServings(v);
+                saveServings(v);
+              }}
+              onRemoveSheet={() => {
+                setCostSheet(null);
+                saveCostSheet(null);
+              }}
               onImportFile={(file) => void handleImportCosts(file)}
               onChangeTarget={(pct) => {
                 setTargetCostPct(pct);

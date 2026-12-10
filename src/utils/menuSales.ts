@@ -14,6 +14,8 @@ export interface MenuItemSales {
   sales: number;
   /** POS item names counted for this menu item */
   posNames: string[];
+  /** Units and sales per POS name, for costing each one on its own */
+  byPos: Record<string, { qty: number; sales: number }>;
   hourly: MenuHourPoint[];
   /** Hour with the most units sold, or null if nothing has a time */
   peakHour: MenuHourPoint | null;
@@ -37,6 +39,7 @@ function emptyRow(name: string): MenuItemSales {
     qty: 0,
     sales: 0,
     posNames: [],
+    byPos: {},
     hourly: Array.from({ length: 24 }, (_, hour) => ({ hour, label: hourLabel(hour), qty: 0, sales: 0 })),
     peakHour: null,
   };
@@ -111,6 +114,9 @@ export function computeMenuSales(
     row.qty += line.qty;
     row.sales += line.subtotal;
     if (!row.posNames.includes(line.product)) row.posNames.push(line.product);
+    const pos = (row.byPos[line.product] ??= { qty: 0, sales: 0 });
+    pos.qty += line.qty;
+    pos.sales += line.subtotal;
     if (line.hour !== null && line.hour >= 0 && line.hour < 24) {
       hasHourly = true;
       row.hourly[line.hour].qty += line.qty;
