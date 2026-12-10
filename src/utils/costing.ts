@@ -88,29 +88,46 @@ export function buildCostingRows(items: ItemAggRow[], costs: ItemCosts): Costing
     }
   }
 
-  return Array.from(merged.values()).map(({ row, qty, sales }) => {
-    const unitCost = lookupCost(row.product, costs);
-    const avgPrice = qty !== 0 ? sales / qty : 0;
-    const totalCost = unitCost === null ? null : unitCost * qty;
-    const grossProfit = totalCost === null ? null : sales - totalCost;
-    return {
-      product: row.product,
-      category: row.category,
-      foodBev: row.foodBev,
-      qty,
-      sales,
-      avgPrice,
-      unitCost,
-      totalCost,
-      unitProfit: unitCost === null ? null : avgPrice - unitCost,
-      grossProfit,
-      costPct: totalCost === null || sales === 0 ? null : totalCost / sales,
-      marginPct: grossProfit === null || sales === 0 ? null : grossProfit / sales,
-    };
-  });
+  return Array.from(merged.values()).map(({ row, qty, sales }) => ({
+    product: row.product,
+    category: row.category,
+    foodBev: row.foodBev,
+    ...costFigures(qty, sales, lookupCost(row.product, costs)),
+  }));
 }
 
-export function summarizeCosting(rows: CostingRow[]): CostingSummary {
+export type CostFigures = Omit<CostingRow, 'product' | 'category' | 'foodBev'>;
+
+/** Selling price, cost and profit figures for one item. */
+export function costFigures(qty: number, sales: number, unitCost: number | null): CostFigures {
+  const avgPrice = qty !== 0 ? sales / qty : 0;
+  const totalCost = unitCost === null ? null : unitCost * qty;
+  const grossProfit = totalCost === null ? null : sales - totalCost;
+  return {
+    qty,
+    sales,
+    avgPrice,
+    unitCost,
+    totalCost,
+    unitProfit: unitCost === null ? null : avgPrice - unitCost,
+    grossProfit,
+    costPct: totalCost === null || sales === 0 ? null : totalCost / sales,
+    marginPct: grossProfit === null || sales === 0 ? null : grossProfit / sales,
+  };
+}
+
+/** Cost of a menu item: its menu name first, then any POS name it sold under. */
+export function menuItemCost(name: string, posNames: string[], costs: ItemCosts): number | null {
+  const own = lookupCost(name, costs);
+  if (own !== null) return own;
+  for (const n of posNames) {
+    const c = lookupCost(n, costs);
+    if (c !== null) return c;
+  }
+  return null;
+}
+
+export function summarizeCosting(rows: Pick<CostingRow, 'sales' | 'totalCost'>[]): CostingSummary {
   let costedSales = 0;
   let uncostedSales = 0;
   let totalCost = 0;

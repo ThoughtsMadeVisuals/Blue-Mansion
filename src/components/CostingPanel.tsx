@@ -37,7 +37,7 @@ type SortField =
 
 const TEXT_FIELDS: SortField[] = ['product', 'foodBev'];
 
-function costPctTone(pct: number | null, target: number): string {
+export function costPctTone(pct: number | null, target: number): string {
   if (pct === null) return 'text-slate-300';
   const p = pct * 100;
   if (p <= target) return 'bg-emerald-50 text-emerald-700';
@@ -45,11 +45,11 @@ function costPctTone(pct: number | null, target: number): string {
   return 'bg-rose-50 text-rose-700';
 }
 
-const signTone = (v: number | null) =>
+export const signTone = (v: number | null) =>
   v === null ? 'text-slate-300' : v < 0 ? 'text-rose-600' : 'text-slate-900';
 
 /** Unit cost box: typing is kept locally and saved on Enter or leaving the box. */
-const CostInput: React.FC<{
+export const CostInput: React.FC<{
   product: string;
   value: number | null;
   onCommit: (product: string, cost: number | null) => void;

@@ -44,6 +44,8 @@ import {
   saveTargetCostPct,
   type ItemCosts,
 } from './utils/costing';
+import { MenuItemsTab } from './components/MenuItemsTab';
+import { ComplimentaryTab } from './components/ComplimentaryTab';
 
 const INITIAL_FILTERS: FilterState = {
   outlets: [],
@@ -82,6 +84,7 @@ export function App() {
   const [selectedProduct, setSelectedProduct] = useState<string | null>(null);
   const [itemCosts, setItemCosts] = useState<ItemCosts>(() => loadItemCosts());
   const [targetCostPct, setTargetCostPct] = useState<number>(() => loadTargetCostPct());
+  const [activeTab, setActiveTab] = useState<'report' | 'menu' | 'complimentary'>('report');
 
   const addNotice = (tone: Notice['tone'], text: string) =>
     setNotices((prev) => [...prev, { id: ++noticeSeq, tone, text }]);
@@ -222,12 +225,15 @@ export function App() {
     saveItemCosts(next);
   };
 
-  const handleChangeCost = (product: string, cost: number | null) => {
+  const handleChangeCosts = (products: string[], cost: number | null) => {
     const next = { ...itemCosts };
-    if (cost === null) delete next[product];
-    else next[product] = cost;
+    for (const product of products) {
+      if (cost === null) delete next[product];
+      else next[product] = cost;
+    }
     commitCosts(next);
   };
+  const handleChangeCost = (product: string, cost: number | null) => handleChangeCosts([product], cost);
 
   const handleImportCosts = async (file: File) => {
     try {
@@ -397,6 +403,44 @@ export function App() {
               onOpenMapping={() => setIsMappingOpen(true)}
             />
 
+            <div role="tablist" aria-label="Report views" className="flex gap-1 border-b border-slate-200 print:hidden">
+              {(
+                [
+                  ['report', 'Sales Report'],
+                  ['menu', 'Menu Items'],
+                  ['complimentary', 'Complimentary'],
+                ] as const
+              ).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === key}
+                  onClick={() => setActiveTab(key)}
+                  className={`-mb-px border-b-2 px-4 py-2 text-sm font-medium cursor-pointer ${
+                    activeTab === key
+                      ? 'border-indigo-600 text-indigo-700'
+                      : 'border-transparent text-slate-500 hover:text-slate-800'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            {activeTab === 'menu' && (
+              <MenuItemsTab
+                dataset={dataset}
+                filters={filters}
+                costs={itemCosts}
+                targetCostPct={targetCostPct}
+                onChangeCost={handleChangeCosts}
+              />
+            )}
+            {activeTab === 'complimentary' && <ComplimentaryTab dataset={dataset} filters={filters} />}
+
+            {activeTab === 'report' && (
+            <>
             <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-slate-200 pb-3">
               <div>
                 <h2 className="text-xl font-bold text-slate-900">
@@ -503,6 +547,8 @@ export function App() {
             <ReceiptsPanel report={report} outletLabel={outletLabel} />
 
             <MethodologyPanel dataset={dataset} report={report} filters={filters} />
+            </>
+            )}
 
             {isMappingOpen && (
               <MappingModal
