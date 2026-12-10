@@ -181,12 +181,20 @@ export function stockCostPerItem(
 const SHEET_KEY = 'bluemansion_pos_cost_sheet_v1';
 const SERVINGS_KEY = 'bluemansion_pos_servings_v1';
 
-export function loadCostSheet(): CostSheet | null {
+const REMOVED = 'removed';
+
+/**
+ * The saved stock list. With none saved, the built-in one (if given) is used;
+ * once the user removes the list, none is used until they import one.
+ */
+export function loadCostSheet(builtIn: CostSheet | null = null): CostSheet | null {
   try {
     const raw = localStorage.getItem(SHEET_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<CostSheet>;
-    if (!Array.isArray(parsed.items)) return null;
+    if (!raw) return builtIn;
+    const parsed = JSON.parse(raw) as Partial<CostSheet> | string;
+    if (parsed === REMOVED || typeof parsed !== 'object' || !Array.isArray(parsed.items)) {
+      return parsed === REMOVED ? null : builtIn;
+    }
     const items = parsed.items.filter(
       (i): i is CostSheetItem =>
         !!i && typeof i.name === 'string' && typeof i.cost === 'number' && Number.isFinite(i.cost)
@@ -197,14 +205,14 @@ export function loadCostSheet(): CostSheet | null {
       items: items.map((i) => ({ ...i, category: String(i.category ?? '') })),
     };
   } catch {
-    return null;
+    return builtIn;
   }
 }
 
+/** Save an imported stock list, or null to use no stock list (not even the built-in one). */
 export function saveCostSheet(sheet: CostSheet | null): void {
   try {
-    if (sheet) localStorage.setItem(SHEET_KEY, JSON.stringify(sheet));
-    else localStorage.removeItem(SHEET_KEY);
+    localStorage.setItem(SHEET_KEY, JSON.stringify(sheet ?? REMOVED));
   } catch {
     // Ignore storage errors
   }

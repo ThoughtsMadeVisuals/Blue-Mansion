@@ -56,6 +56,7 @@ import {
   saveServings,
 } from './utils/costSheet';
 import { loadCustomMenuLines } from './utils/menus';
+import { DEFAULT_COST_SHEET } from './utils/defaultCostSheet';
 import { MenuItemsTab } from './components/MenuItemsTab';
 import { ComplimentaryTab } from './components/ComplimentaryTab';
 
@@ -96,7 +97,7 @@ export function App() {
   const [selectedProduct, setSelectedProduct] = useState<string | null>(null);
   const [itemCosts, setItemCosts] = useState<ItemCosts>(() => loadItemCosts());
   const [targetCostPct, setTargetCostPct] = useState<number>(() => loadTargetCostPct());
-  const [costSheet, setCostSheet] = useState<CostSheet | null>(() => loadCostSheet());
+  const [costSheet, setCostSheet] = useState<CostSheet | null>(() => loadCostSheet(DEFAULT_COST_SHEET));
   const [servings, setServings] = useState<ServingSettings>(() => loadServings());
   const [activeTab, setActiveTab] = useState<'report' | 'menu' | 'complimentary'>('report');
   const resolveCost = useMemo(
@@ -235,7 +236,7 @@ export function App() {
     clearItemCosts();
     setItemCosts({});
     clearCostSheet();
-    setCostSheet(null);
+    setCostSheet(DEFAULT_COST_SHEET);
     setServings(loadServings());
     setTargetCostPct(loadTargetCostPct());
     void clearAllStoredData();
