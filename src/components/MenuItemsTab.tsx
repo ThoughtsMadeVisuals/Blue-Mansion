@@ -407,6 +407,16 @@ export const MenuItemsTab: React.FC<MenuItemsTabProps> = ({ dataset, filters, re
           <span className="rounded-lg bg-white px-3 py-1.5 ring-1 ring-slate-200">
             Gross profit: <strong className="text-slate-900">{formatRM(costSummary.grossProfit)}</strong>
           </span>
+          <span
+            className="rounded-lg bg-white px-3 py-1.5 ring-1 ring-slate-200"
+            title="Gross profit ÷ sales, for the items that have a cost (100% − cost %)"
+          >
+            Margin %:{' '}
+            <strong className={`rounded px-1 ${costPctTone(costSummary.costPct, targetCostPct)}`}>
+              {costSummary.marginPct === null ? '—' : `${(costSummary.marginPct * 100).toFixed(1)}%`}
+            </strong>{' '}
+            <span className="text-slate-400">target {100 - targetCostPct}%</span>
+          </span>
           <span className="rounded-lg bg-white px-3 py-1.5 ring-1 ring-slate-200">
             Cost %:{' '}
             <strong className={`rounded px-1 ${costPctTone(costSummary.costPct, targetCostPct)}`}>
