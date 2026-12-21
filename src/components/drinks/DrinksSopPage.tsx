@@ -24,6 +24,7 @@ import {
   loadDrinkBook,
   mergeBooks,
   newId,
+  removeRetired,
   sanitizeBook,
   saveDrinkBook,
   targetFor,
@@ -71,6 +72,28 @@ export const DrinksSopPage: React.FC<DrinksSopPageProps> = ({ onNotice }) => {
       active = false;
     };
   }, [loadingMenu, onNotice]);
+
+  // Lists saved before the bottled drinks were taken off the menu still hold them
+  const cleanedRef = useRef(false);
+  useEffect(() => {
+    if (loadingMenu || cleanedRef.current) return;
+    cleanedRef.current = true;
+    if (!book.drinks.some((d) => d.id.startsWith('drk_'))) return;
+    let active = true;
+    import('../../data/blueMansionDrinks').then(({ REMOVED_MENU_DRINK_IDS, REMOVED_MENU_INGREDIENT_IDS }) => {
+      if (!active) return;
+      setBook((prev) => {
+        const r = removeRetired(prev, REMOVED_MENU_DRINK_IDS, REMOVED_MENU_INGREDIENT_IDS);
+        return r.removedDrinks || r.removedIngredients ? r.book : prev;
+      });
+    });
+    return () => {
+      active = false;
+      cleanedRef.current = false;
+    };
+    // Runs once, after the saved list is known
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loadingMenu]);
 
   useEffect(() => {
     if (loadingMenu) return;

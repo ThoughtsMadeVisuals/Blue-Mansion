@@ -280,6 +280,24 @@ export function mergeBooks(book: DrinkBook, extra: DrinkBook): MergeResult {
   };
 }
 
+/**
+ * Takes out menu drinks that were imported earlier and have since been removed,
+ * matched by the ID they were imported under (drinks keyed in by hand never match).
+ * Their ingredients go too, unless another drink still uses them.
+ */
+export function removeRetired(book: DrinkBook, drinkIds: string[], ingredientIds: string[]) {
+  const retired = new Set(drinkIds);
+  const drinks = book.drinks.filter((d) => !retired.has(d.id));
+  const stillUsed = new Set(drinks.flatMap((d) => d.lines.map((l) => l.ingredientId)));
+  const dropIng = new Set(ingredientIds.filter((id) => !stillUsed.has(id)));
+  const ingredients = book.ingredients.filter((i) => !dropIng.has(i.id));
+  return {
+    book: { ...book, drinks, ingredients },
+    removedDrinks: book.drinks.length - drinks.length,
+    removedIngredients: book.ingredients.length - ingredients.length,
+  };
+}
+
 export function loadDrinkBook(): DrinkBook {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
