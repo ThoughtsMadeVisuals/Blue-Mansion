@@ -23,7 +23,10 @@ export interface Ingredient {
   packSize: number;
   /** Price paid for one pack, RM */
   packPrice: number;
+  /** Share of the pack that ends up in drinks (0–1), e.g. 0.35 when a lemon gives 35% juice. Default 1. */
+  yieldPct?: number;
   supplier?: string;
+  notes?: string;
 }
 
 export interface RecipeLine {
@@ -40,6 +43,8 @@ export interface Drink {
   garnish: string;
   /** Menu selling price, RM (before SST and service charge) */
   sellingPrice: number;
+  /** This drink's own target cost % (0–1); falls back to the book's target */
+  targetCostPct?: number;
   lines: RecipeLine[];
   /** Preparation steps, in order */
   steps: string[];
@@ -76,9 +81,24 @@ export interface DrinkCosting {
   missingCount: number;
 }
 
-export function costPerUnit(ing: Pick<Ingredient, 'packSize' | 'packPrice'>): number {
+export function usableYield(ing: Pick<Ingredient, 'yieldPct'>): number {
+  const y = ing.yieldPct;
+  return typeof y === 'number' && y > 0 && y <= 1 ? y : 1;
+}
+
+export function costPerUnit(ing: Pick<Ingredient, 'packSize' | 'packPrice' | 'yieldPct'>): number {
   if (!(ing.packSize > 0) || !(ing.packPrice >= 0)) return 0;
-  return ing.packPrice / ing.packSize;
+  return ing.packPrice / (ing.packSize * usableYield(ing));
+}
+
+/** The target cost % that applies to a drink */
+export function targetFor(drink: Pick<Drink, 'targetCostPct'>, book: Pick<DrinkBook, 'targetCostPct'>): number {
+  const t = drink.targetCostPct;
+  return typeof t === 'number' && t > 0 && t < 1 ? t : book.targetCostPct;
+}
+
+export function isOverTarget(costing: DrinkCosting, target: number): boolean {
+  return costing.costPct != null && costing.costPct > target;
 }
 
 export function costDrink(drink: Drink, ingredients: Ingredient[]): DrinkCosting {
@@ -159,7 +179,9 @@ export function sanitizeBook(raw: unknown): DrinkBook {
         : 'ml',
       packSize: num(i.packSize),
       packPrice: num(i.packPrice),
+      yieldPct: num(i.yieldPct) > 0 && num(i.yieldPct) < 1 ? num(i.yieldPct) : undefined,
       supplier: str(i.supplier) || undefined,
+      notes: str(i.notes) || undefined,
     }))
     .filter((i) => i.name);
 
@@ -172,6 +194,7 @@ export function sanitizeBook(raw: unknown): DrinkBook {
       glassware: str(d.glassware),
       garnish: str(d.garnish),
       sellingPrice: num(d.sellingPrice),
+      targetCostPct: num(d.targetCostPct) > 0 && num(d.targetCostPct) < 1 ? num(d.targetCostPct) : undefined,
       lines: (Array.isArray(d.lines) ? d.lines : [])
         .filter((l): l is Record<string, unknown> => !!l && typeof l === 'object')
         .map((l) => ({ ingredientId: str(l.ingredientId), quantity: num(l.quantity) }))
@@ -194,6 +217,68 @@ export function emptyBook(): DrinkBook {
 }
 
 const STORAGE_KEY = 'bluemansion_drink_book_v1';
+
+/** True once anything has been saved in this browser (even an emptied list). */
+export function hasSavedDrinkBook(): boolean {
+  try {
+    return localStorage.getItem(STORAGE_KEY) != null;
+  } catch {
+    return false;
+  }
+}
+
+export interface MergeResult {
+  book: DrinkBook;
+  addedDrinks: number;
+  addedIngredients: number;
+  skippedDrinks: string[];
+}
+
+/**
+ * Adds the drinks and ingredients from `extra` that `book` does not have yet
+ * (matched by name, ignoring case). Nothing already in `book` is changed.
+ */
+export function mergeBooks(book: DrinkBook, extra: DrinkBook): MergeResult {
+  const key = (s: string) => s.trim().toLowerCase();
+  const ingByName = new Map(book.ingredients.map((i) => [key(i.name), i]));
+  const idMap = new Map<string, string>();
+  const ingredients = [...book.ingredients];
+  let addedIngredients = 0;
+  for (const ing of extra.ingredients) {
+    const existing = ingByName.get(key(ing.name));
+    if (existing) {
+      idMap.set(ing.id, existing.id);
+      continue;
+    }
+    const id = book.ingredients.some((i) => i.id === ing.id) ? newId('ing') : ing.id;
+    const added = { ...ing, id };
+    ingredients.push(added);
+    ingByName.set(key(ing.name), added);
+    idMap.set(ing.id, id);
+    addedIngredients++;
+  }
+  const drinkNames = new Set(book.drinks.map((d) => key(d.name)));
+  const drinks = [...book.drinks];
+  const skippedDrinks: string[] = [];
+  for (const d of extra.drinks) {
+    if (drinkNames.has(key(d.name))) {
+      skippedDrinks.push(d.name);
+      continue;
+    }
+    drinks.push({
+      ...d,
+      id: book.drinks.some((x) => x.id === d.id) ? newId('drk') : d.id,
+      lines: d.lines.map((l) => ({ ...l, ingredientId: idMap.get(l.ingredientId) ?? l.ingredientId })),
+    });
+    drinkNames.add(key(d.name));
+  }
+  return {
+    book: { ...book, ingredients, drinks },
+    addedDrinks: drinks.length - book.drinks.length,
+    addedIngredients,
+    skippedDrinks,
+  };
+}
 
 export function loadDrinkBook(): DrinkBook {
   try {

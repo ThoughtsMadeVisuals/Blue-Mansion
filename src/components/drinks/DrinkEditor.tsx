@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Plus, Trash2, X } from 'lucide-react';
 import type { Drink, Ingredient } from '../../utils/drinkCosting';
-import { costDrink, formatPct, formatUnitCost } from '../../utils/drinkCosting';
+import { costDrink, costPerUnit, formatPct, formatUnitCost } from '../../utils/drinkCosting';
 import { formatRM } from '../../utils/formatters';
 
 interface DrinkEditorProps {
@@ -42,6 +42,9 @@ export const DrinkEditor: React.FC<DrinkEditorProps> = ({
   const [glassware, setGlassware] = useState(drink.glassware);
   const [garnish, setGarnish] = useState(drink.garnish);
   const [price, setPrice] = useState(drink.sellingPrice ? String(drink.sellingPrice) : '');
+  const [target, setTarget] = useState(
+    drink.targetCostPct ? String(Math.round(drink.targetCostPct * 1000) / 10) : ''
+  );
   const [lines, setLines] = useState<LineDraft[]>(() =>
     drink.lines.length
       ? drink.lines.map((l) => ({ key: ++lineSeq, ingredientId: l.ingredientId, quantity: String(l.quantity) }))
@@ -64,6 +67,7 @@ export const DrinkEditor: React.FC<DrinkEditorProps> = ({
     glassware: glassware.trim(),
     garnish: garnish.trim(),
     sellingPrice: Number(price) > 0 ? Number(price) : 0,
+    targetCostPct: Number(target) > 0 && Number(target) < 100 ? Number(target) / 100 : undefined,
     lines: lines
       .filter((l) => l.ingredientId)
       .map((l) => ({ ingredientId: l.ingredientId, quantity: Number(l.quantity) || 0 })),
@@ -74,7 +78,8 @@ export const DrinkEditor: React.FC<DrinkEditorProps> = ({
     notes: notes.trim(),
   };
   const costing = costDrink(draft, ingredients);
-  const over = costing.costPct != null && costing.costPct > targetCostPct;
+  const effectiveTarget = draft.targetCostPct ?? targetCostPct;
+  const over = costing.costPct != null && costing.costPct > effectiveTarget;
 
   const updateLine = (key: number, patch: Partial<LineDraft>) =>
     setLines((prev) => prev.map((l) => (l.key === key ? { ...l, ...patch } : l)));
@@ -84,8 +89,11 @@ export const DrinkEditor: React.FC<DrinkEditorProps> = ({
     if (existingNames.some((n) => n.toLowerCase() === draft.name.toLowerCase())) {
       return setError(`A drink called "${draft.name}" already exists.`);
     }
-    if (lines.some((l) => l.ingredientId && !(Number(l.quantity) > 0))) {
-      return setError('Every ingredient line needs an amount above 0.');
+    if (lines.some((l) => l.ingredientId && (!Number.isFinite(Number(l.quantity)) || Number(l.quantity) === 0))) {
+      return setError('Every ingredient line needs an amount (use a minus amount to take something out, e.g. −200 ml milk).');
+    }
+    if (target.trim() !== '' && !(Number(target) > 0 && Number(target) < 100)) {
+      return setError('Target cost % must be between 1 and 99, or left empty.');
     }
     onSave(draft);
   };
@@ -143,7 +151,7 @@ export const DrinkEditor: React.FC<DrinkEditorProps> = ({
                 onChange={(e) => setPrice(e.target.value)}
               />
             </label>
-            <label className="col-span-2">
+            <label>
               <span className={labelCls}>Glassware</span>
               <input
                 className={inputCls}
@@ -161,6 +169,20 @@ export const DrinkEditor: React.FC<DrinkEditorProps> = ({
                 placeholder="Orange peel"
               />
             </label>
+            <label>
+              <span className={labelCls}>Target cost % (optional)</span>
+              <input
+                className={inputCls}
+                type="number"
+                min="1"
+                max="99"
+                step="any"
+                inputMode="decimal"
+                value={target}
+                onChange={(e) => setTarget(e.target.value)}
+                placeholder={`${Math.round(targetCostPct * 100)} (default)`}
+              />
+            </label>
           </div>
 
           <div>
@@ -174,7 +196,7 @@ export const DrinkEditor: React.FC<DrinkEditorProps> = ({
               {lines.map((l) => {
                 const ing = byId.get(l.ingredientId);
                 const qty = Number(l.quantity) || 0;
-                const cpu = ing && ing.packSize > 0 ? ing.packPrice / ing.packSize : 0;
+                const cpu = ing ? costPerUnit(ing) : 0;
                 return (
                   <div key={l.key} className="grid grid-cols-12 items-center gap-2">
                     <select
@@ -195,7 +217,6 @@ export const DrinkEditor: React.FC<DrinkEditorProps> = ({
                       <input
                         className={inputCls}
                         type="number"
-                        min="0"
                         step="any"
                         inputMode="decimal"
                         value={l.quantity}
@@ -247,7 +268,9 @@ export const DrinkEditor: React.FC<DrinkEditorProps> = ({
               </div>
             </div>
             <div>
-              <div className="text-[10px] uppercase tracking-wide text-slate-500">Cost %</div>
+              <div className="text-[10px] uppercase tracking-wide text-slate-500">
+                Cost % <span className="normal-case">(target {formatPct(effectiveTarget)})</span>
+              </div>
               <div className={`text-base font-bold tabular-nums ${over ? 'text-rose-600' : 'text-emerald-700'}`}>
                 {formatPct(costing.costPct)}
               </div>

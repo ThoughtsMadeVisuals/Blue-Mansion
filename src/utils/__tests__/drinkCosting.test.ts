@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Drink, DrinkBook, Ingredient } from '../drinkCosting';
-import { costDrink, costPerUnit, drinksUsing, formatQty, sanitizeBook } from '../drinkCosting';
+import { costDrink, costPerUnit, drinksUsing, formatQty, sanitizeBook, targetFor } from '../drinkCosting';
 import { buildDrinksPdf } from '../drinkPdf';
 
 const gin: Ingredient = { id: 'gin', name: 'Gin', unit: 'ml', packSize: 700, packPrice: 140 };
@@ -88,5 +88,37 @@ describe('PDF', () => {
 
   it('builds a single-drink SOP', () => {
     expect(buildDrinksPdf(book, gt).getNumberOfPages()).toBe(1);
+  });
+});
+
+describe('usable yield and per-drink targets', () => {
+  it('costs fresh fruit on the part you can use', () => {
+    // RM 1.90 a lemon, 120 g, 35% juice → RM 0.0452 per g of juice
+    const lemon = { id: 'l', name: 'Lemon', unit: 'g' as const, packSize: 120, packPrice: 1.9, yieldPct: 0.35 };
+    expect(costPerUnit(lemon)).toBeCloseTo(1.9 / 42, 6);
+    expect(costPerUnit({ ...lemon, yieldPct: 0 })).toBeCloseTo(1.9 / 120, 6);
+  });
+
+  it("uses a drink's own target, or the default", () => {
+    expect(targetFor({ targetCostPct: 0.2 }, { targetCostPct: 0.3 })).toBe(0.2);
+    expect(targetFor({}, { targetCostPct: 0.3 })).toBe(0.3);
+  });
+
+  it('takes a minus amount off the cost (e.g. swapping milk for oat milk)', () => {
+    const milk: Ingredient = { id: 'm', name: 'Milk', unit: 'ml', packSize: 1000, packPrice: 8 };
+    const oat: Ingredient = { id: 'o', name: 'Oat milk', unit: 'ml', packSize: 1000, packPrice: 15 };
+    const swap: Drink = { ...gt, lines: [{ ingredientId: 'o', quantity: 200 }, { ingredientId: 'm', quantity: -200 }] };
+    expect(costDrink(swap, [milk, oat]).totalCost).toBeCloseTo(1.4);
+    expect(sanitizeBook({ drinks: [swap], ingredients: [] }).drinks[0].lines[1].quantity).toBe(-200);
+  });
+});
+
+describe('money display', () => {
+  it('rounds half a sen up like the spreadsheet', async () => {
+    const { formatRM } = await import('../formatters');
+    expect(formatRM(0.1 + 0.705 + 2 - 0.0000000000000004)).toBe('RM 2.81');
+    expect(formatRM(2.8049999999999997)).toBe('RM 2.81');
+    expect(formatRM(2.804)).toBe('RM 2.80');
+    expect(formatRM(-1.005)).toBe('RM -1.01');
   });
 });

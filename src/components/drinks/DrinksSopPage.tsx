@@ -5,6 +5,7 @@ import {
   Copy,
   Download,
   FileDown,
+  ListPlus,
   Martini,
   Pencil,
   Plus,
@@ -18,10 +19,14 @@ import {
   formatPct,
   formatQty,
   formatUnitCost,
+  hasSavedDrinkBook,
+  isOverTarget,
   loadDrinkBook,
+  mergeBooks,
   newId,
   sanitizeBook,
   saveDrinkBook,
+  targetFor,
 } from '../../utils/drinkCosting';
 import { formatRM } from '../../utils/formatters';
 import { IngredientsPanel } from './IngredientsPanel';
@@ -43,13 +48,37 @@ export const DrinksSopPage: React.FC<DrinksSopPageProps> = ({ onNotice }) => {
   const [targetInput, setTargetInput] = useState(() => String(Math.round(book.targetCostPct * 100)));
   const restoreRef = useRef<HTMLInputElement>(null);
   const warnedRef = useRef(false);
+  // First visit (or nothing keyed in yet): start from the Blue Mansion menu drinks
+  const [loadingMenu, setLoadingMenu] = useState(
+    () => !hasSavedDrinkBook() || (book.drinks.length === 0 && book.ingredients.length === 0)
+  );
 
   useEffect(() => {
+    if (!loadingMenu) return;
+    let active = true;
+    import('../../data/blueMansionDrinks')
+      .then(({ BLUE_MANSION_DRINKS }) => {
+        if (!active) return;
+        setBook(sanitizeBook(BLUE_MANSION_DRINKS));
+        onNotice(
+          'info',
+          `Loaded the ${BLUE_MANSION_DRINKS.drinks.length} Blue Mansion menu drinks and ${BLUE_MANSION_DRINKS.ingredients.length} ingredients from the drinks costing workbook (prices from the September 2026 inventory). Edit anything below.`
+        );
+      })
+      .catch(() => onNotice('error', 'Could not load the Blue Mansion menu drinks.'))
+      .finally(() => active && setLoadingMenu(false));
+    return () => {
+      active = false;
+    };
+  }, [loadingMenu, onNotice]);
+
+  useEffect(() => {
+    if (loadingMenu) return;
     if (!saveDrinkBook(book) && !warnedRef.current) {
       warnedRef.current = true;
       onNotice('error', 'Could not save drinks in this browser. Use "Backup" to keep a copy of your work.');
     }
-  }, [book, onNotice]);
+  }, [book, onNotice, loadingMenu]);
 
   const categories = useMemo(
     () => Array.from(new Set(book.drinks.map((d) => d.category).filter(Boolean))).sort(),
@@ -69,9 +98,30 @@ export const DrinksSopPage: React.FC<DrinksSopPageProps> = ({ onNotice }) => {
     [book.drinks, book.ingredients]
   );
 
-  const priced = book.drinks.map((d) => costings.get(d.id)!).filter((c) => c.sellingPrice > 0);
-  const avgPct = priced.length ? priced.reduce((s, c) => s + (c.costPct ?? 0), 0) / priced.length : null;
-  const overCount = priced.filter((c) => (c.costPct ?? 0) > book.targetCostPct).length;
+  const priced = book.drinks.filter((d) => costings.get(d.id)!.sellingPrice > 0);
+  const avgPct = priced.length
+    ? priced.reduce((s, d) => s + (costings.get(d.id)!.costPct ?? 0), 0) / priced.length
+    : null;
+  const overCount = priced.filter((d) => isOverTarget(costings.get(d.id)!, targetFor(d, book))).length;
+
+  const addMenuDrinks = async () => {
+    try {
+      const { BLUE_MANSION_DRINKS } = await import('../../data/blueMansionDrinks');
+      const r = mergeBooks(book, sanitizeBook(BLUE_MANSION_DRINKS));
+      if (r.addedDrinks === 0 && r.addedIngredients === 0) {
+        onNotice('info', 'All the Blue Mansion menu drinks are already in your list.');
+        return;
+      }
+      const ok = window.confirm(
+        `Add ${r.addedDrinks} menu drinks and ${r.addedIngredients} ingredients from the drinks costing workbook?\n\nNothing you have already keyed in is changed: drinks and ingredients with the same name are kept as they are${r.skippedDrinks.length ? ` (${r.skippedDrinks.length} drinks skipped)` : ''}.`
+      );
+      if (!ok) return;
+      setBook(r.book);
+      onNotice('info', `Added ${r.addedDrinks} drinks and ${r.addedIngredients} ingredients.`);
+    } catch {
+      onNotice('error', 'Could not load the Blue Mansion menu drinks.');
+    }
+  };
 
   const saveDrink = (d: Drink) => {
     setBook((prev) => ({
@@ -158,6 +208,15 @@ export const DrinksSopPage: React.FC<DrinksSopPageProps> = ({ onNotice }) => {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            className={btn}
+            onClick={() => void addMenuDrinks()}
+            disabled={loadingMenu}
+            title="Add any Blue Mansion menu drinks from the costing workbook that are not in your list yet"
+          >
+            <ListPlus className="h-3.5 w-3.5" /> Add menu drinks
+          </button>
           <button type="button" className={btn} onClick={backup} title="Save a copy of all drinks and ingredients to a file">
             <Download className="h-3.5 w-3.5" /> Backup
           </button>
@@ -201,7 +260,7 @@ export const DrinksSopPage: React.FC<DrinksSopPageProps> = ({ onNotice }) => {
         </div>
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
           <label className="flex items-center justify-between gap-2 text-[11px] font-medium uppercase tracking-wide text-slate-500">
-            Target cost %
+            Default target
             <span className="flex items-center gap-1 normal-case">
               <input
                 type="number"
@@ -218,7 +277,7 @@ export const DrinksSopPage: React.FC<DrinksSopPageProps> = ({ onNotice }) => {
           </label>
           <div className={`mt-1 text-2xl font-bold tabular-nums ${overCount ? 'text-rose-600' : 'text-emerald-700'}`}>
             {overCount}
-            <span className="ml-1 text-xs font-medium text-slate-500">over target</span>
+            <span className="ml-1 text-xs font-medium text-slate-500">over their target</span>
           </div>
         </div>
       </div>
@@ -300,7 +359,8 @@ export const DrinksSopPage: React.FC<DrinksSopPageProps> = ({ onNotice }) => {
               {visible.map((d) => {
                 const c = costings.get(d.id)!;
                 const open = expanded.has(d.id);
-                const over = c.costPct != null && c.costPct > book.targetCostPct;
+                const target = targetFor(d, book);
+                const over = isOverTarget(c, target);
                 return (
                   <li key={d.id}>
                     <button
@@ -339,9 +399,13 @@ export const DrinksSopPage: React.FC<DrinksSopPageProps> = ({ onNotice }) => {
                       <div className="space-y-4 bg-slate-50/60 px-4 pb-4 pt-1 sm:px-9">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <p className="text-xs text-slate-600">
-                            {[d.glassware && `Glass: ${d.glassware}`, d.garnish && `Garnish: ${d.garnish}`]
+                            {[
+                              d.glassware && `Glass: ${d.glassware}`,
+                              d.garnish && `Garnish: ${d.garnish}`,
+                              `Target cost: ${formatPct(target)}${d.targetCostPct ? '' : ' (default)'}`,
+                            ]
                               .filter(Boolean)
-                              .join(' · ') || 'No glass or garnish set'}
+                              .join(' · ')}
                           </p>
                           <div className="flex flex-wrap gap-1.5">
                             <button type="button" className={btn} onClick={() => setEditing({ drink: d, isNew: false })}>

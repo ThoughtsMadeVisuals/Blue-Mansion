@@ -8,7 +8,12 @@ import {
   formatPct,
   formatQty,
   formatUnitCost,
+  isOverTarget,
+  targetFor,
+  usableYield,
 } from './drinkCosting';
+
+import { roundSen } from './formatters';
 
 const BRAND = 'The Blue Mansion';
 const INDIGO: [number, number, number] = [79, 70, 229];
@@ -17,7 +22,7 @@ const RED: [number, number, number] = [190, 18, 60];
 const MARGIN = 14;
 
 function rm(v: number): string {
-  return `RM ${v.toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  return `RM ${roundSen(v).toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
 function finalY(doc: jsPDF): number {
@@ -79,7 +84,7 @@ function addSummaryPage(doc: jsPDF, book: DrinkBook, drinks: Drink[]): void {
   let y = pageHeader(
     doc,
     'Drinks Costing Summary',
-    `${drinks.length} drink${drinks.length === 1 ? '' : 's'} · target cost ${formatPct(book.targetCostPct)} of selling price · prices before SST & service charge · generated ${today()}`
+    `${drinks.length} drink${drinks.length === 1 ? '' : 's'} · cost % in red is above that drink's target · prices before SST & service charge · generated ${today()}`
   );
 
   const rows = drinks.map((d, i) => {
@@ -92,29 +97,31 @@ function addSummaryPage(doc: jsPDF, book: DrinkBook, drinks: Drink[]): void {
         rm(c.totalCost),
         c.sellingPrice > 0 ? rm(c.sellingPrice) : '—',
         formatPct(c.costPct),
+        formatPct(targetFor(d, book)),
         c.sellingPrice > 0 ? rm(c.grossProfit) : '—',
       ],
-      over: c.costPct != null && c.costPct > book.targetCostPct,
+      over: isOverTarget(c, targetFor(d, book)),
     };
   });
 
   autoTable(doc, {
     startY: y,
     margin: { left: MARGIN, right: MARGIN },
-    head: [['#', 'Drink', 'Category', 'Cost', 'Selling price', 'Cost %', 'Gross profit']],
+    head: [['#', 'Drink', 'Category', 'Cost', 'Selling price', 'Cost %', 'Target', 'Gross profit']],
     body: rows.map((r) => r.cells),
     theme: 'striped',
     headStyles: { fillColor: INDIGO, fontSize: 9 },
     styles: { fontSize: 9, cellPadding: 2 },
     columnStyles: {
       0: { cellWidth: 9, halign: 'right' },
-      3: { halign: 'right' },
-      4: { halign: 'right' },
-      5: { halign: 'right' },
-      6: { halign: 'right' },
+      3: { halign: 'right', cellWidth: 'wrap' },
+      4: { halign: 'right', cellWidth: 'wrap' },
+      5: { halign: 'right', cellWidth: 'wrap' },
+      6: { halign: 'right', cellWidth: 'wrap' },
+      7: { halign: 'right', cellWidth: 'wrap' },
     },
     didParseCell: (data) => {
-      alignHead([0, 3, 4, 5, 6])(data);
+      alignHead([0, 3, 4, 5, 6, 7])(data);
       if (data.section === 'body' && data.column.index === 5 && rows[data.row.index]?.over) {
         data.cell.styles.textColor = RED;
         data.cell.styles.fontStyle = 'bold';
@@ -124,16 +131,16 @@ function addSummaryPage(doc: jsPDF, book: DrinkBook, drinks: Drink[]): void {
 
   y = finalY(doc) + 5;
   const priced = drinks
-    .map((d) => costDrink(d, book.ingredients))
-    .filter((c) => c.sellingPrice > 0);
+    .map((d) => ({ c: costDrink(d, book.ingredients), target: targetFor(d, book) }))
+    .filter(({ c }) => c.sellingPrice > 0);
   if (priced.length > 0) {
-    const avg = priced.reduce((s, c) => s + (c.costPct ?? 0), 0) / priced.length;
-    const over = priced.filter((c) => (c.costPct ?? 0) > book.targetCostPct).length;
+    const avg = priced.reduce((s, { c }) => s + (c.costPct ?? 0), 0) / priced.length;
+    const over = priced.filter(({ c, target }) => isOverTarget(c, target)).length;
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(9);
     doc.setTextColor(...SLATE);
     doc.text(
-      `Average cost: ${formatPct(avg)} · ${over} of ${priced.length} priced drinks above the ${formatPct(book.targetCostPct)} target (shown in red).`,
+      `Average cost: ${formatPct(avg)} · ${over} of ${priced.length} priced drinks above their target (shown in red).`,
       MARGIN,
       y
     );
@@ -155,7 +162,7 @@ function addDrinkPage(doc: jsPDF, book: DrinkBook, drink: Drink): void {
   const boxes: Array<[string, string, boolean]> = [
     ['Cost per drink', rm(c.totalCost), false],
     ['Selling price', c.sellingPrice > 0 ? rm(c.sellingPrice) : 'Not set', false],
-    ['Cost %', formatPct(c.costPct), c.costPct != null && c.costPct > book.targetCostPct],
+    [`Cost % (target ${formatPct(targetFor(drink, book))})`, formatPct(c.costPct), isOverTarget(c, targetFor(drink, book))],
     ['Gross profit', c.sellingPrice > 0 ? rm(c.grossProfit) : '—', false],
   ];
   const pageW = doc.internal.pageSize.getWidth();
@@ -196,9 +203,9 @@ function addDrinkPage(doc: jsPDF, book: DrinkBook, drink: Drink): void {
     footStyles: { fillColor: [241, 245, 249], textColor: [15, 23, 42], fontSize: 9 },
     styles: { fontSize: 9, cellPadding: 2 },
     columnStyles: {
-      1: { halign: 'right' },
-      2: { halign: 'right' },
-      3: { halign: 'right' },
+      1: { halign: 'right', cellWidth: 'wrap' },
+      2: { halign: 'right', cellWidth: 'wrap' },
+      3: { halign: 'right', cellWidth: 'wrap' },
       4: { halign: 'right', cellWidth: 16 },
     },
     didParseCell: alignHead([1, 2, 3, 4]),
@@ -249,19 +256,25 @@ function addIngredientPage(doc: jsPDF, book: DrinkBook): void {
   autoTable(doc, {
     startY: y,
     margin: { left: MARGIN, right: MARGIN },
-    head: [['Ingredient', 'Pack size', 'Pack price', 'Cost per unit', 'Supplier']],
+    head: [['Ingredient', 'Pack size', 'Pack price', 'Yield', 'Cost per unit', 'Supplier']],
     body: sorted.map((i) => [
       i.name,
       `${i.packSize} ${UNIT_LABEL[i.unit]}${i.unit === 'pc' && i.packSize !== 1 ? 's' : ''}`,
       rm(i.packPrice),
+      usableYield(i) < 1 ? `${Math.round(usableYield(i) * 1000) / 10}%` : '—',
       formatUnitCost(costPerUnit(i), i.unit),
       i.supplier || '—',
     ]),
     theme: 'striped',
     headStyles: { fillColor: INDIGO, fontSize: 9 },
     styles: { fontSize: 9, cellPadding: 2 },
-    columnStyles: { 1: { halign: 'right' }, 2: { halign: 'right' }, 3: { halign: 'right' } },
-    didParseCell: alignHead([1, 2, 3]),
+    columnStyles: {
+      1: { halign: 'right', cellWidth: 'wrap' },
+      2: { halign: 'right', cellWidth: 'wrap' },
+      3: { halign: 'right', cellWidth: 'wrap' },
+      4: { halign: 'right', cellWidth: 'wrap' },
+    },
+    didParseCell: alignHead([1, 2, 3, 4]),
   });
 }
 

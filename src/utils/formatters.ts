@@ -1,5 +1,10 @@
+/** Rounds to whole sen the way a spreadsheet does, so 2.805 shows as 2.81 even when float maths gives 2.8049999… */
+export function roundSen(value: number): number {
+  return Math.round((value + Math.sign(value) * 1e-9) * 100) / 100;
+}
+
 export function formatRM(value: number): string {
-  return `RM ${value.toLocaleString('en-MY', {
+  return `RM ${roundSen(value).toLocaleString('en-MY', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })}`;
