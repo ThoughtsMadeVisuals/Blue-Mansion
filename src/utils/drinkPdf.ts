@@ -1,6 +1,6 @@
 import { jsPDF } from 'jspdf';
 import { autoTable } from 'jspdf-autotable';
-import type { Drink, DrinkBook } from './drinkCosting';
+import type { Drink, DrinkBook, Ingredient } from './drinkCosting';
 import {
   UNIT_LABEL,
   costDrink,
@@ -246,13 +246,15 @@ function addDrinkPage(doc: jsPDF, book: DrinkBook, drink: Drink): void {
   }
 }
 
-function addIngredientPage(doc: jsPDF, book: DrinkBook): void {
+function addIngredientPage(doc: jsPDF, ingredients: Ingredient[], onlyUsed: boolean): void {
   const y = pageHeader(
     doc,
     'Ingredient Price List',
-    `${book.ingredients.length} ingredient${book.ingredients.length === 1 ? '' : 's'} · the prices every drink cost above is based on`
+    `${ingredients.length} ingredient${ingredients.length === 1 ? '' : 's'} · ${
+      onlyUsed ? 'the ones the drinks in this PDF use' : 'every ingredient in the list'
+    }`
   );
-  const sorted = [...book.ingredients].sort((a, b) => a.name.localeCompare(b.name));
+  const sorted = [...ingredients].sort((a, b) => a.name.localeCompare(b.name));
   autoTable(doc, {
     startY: y,
     margin: { left: MARGIN, right: MARGIN },
@@ -292,26 +294,52 @@ function addFooters(doc: jsPDF): void {
   }
 }
 
-/**
- * Builds the PDF. With `only` set, it holds just that drink's SOP page;
- * otherwise a summary, one page per drink, and the ingredient price list.
- */
-export function buildDrinksPdf(book: DrinkBook, only?: Drink): jsPDF {
+export type PriceListOption = 'used' | 'all' | 'none';
+
+export interface PdfOptions {
+  /** Drinks to include, by ID; leave out for every drink */
+  drinkIds?: string[];
+  /** Start with the costing summary table */
+  summary: boolean;
+  /** Ingredient price list at the end: only what the chosen drinks use, all, or none */
+  priceList: PriceListOption;
+  /** Used in the file name, e.g. a category */
+  label?: string;
+}
+
+export const ALL_DRINKS_PDF: PdfOptions = { summary: true, priceList: 'all' };
+
+function pickDrinks(book: DrinkBook, ids?: string[]): Drink[] {
+  const wanted = ids ? new Set(ids) : null;
+  return book.drinks
+    .filter((d) => !wanted || wanted.has(d.id))
+    .sort((a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name));
+}
+
+/** Builds the PDF: an optional summary, one page per chosen drink, and an optional price list. */
+export function buildDrinksPdf(book: DrinkBook, options: PdfOptions = ALL_DRINKS_PDF): jsPDF {
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
-  const drinks = [...book.drinks].sort(
-    (a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name)
-  );
-  if (only) {
-    addDrinkPage(doc, book, only);
-  } else {
+  const drinks = pickDrinks(book, options.drinkIds);
+  let first = true;
+  const nextPage = () => {
+    if (!first) doc.addPage();
+    first = false;
+  };
+  if (options.summary && drinks.length > 0) {
+    nextPage();
     addSummaryPage(doc, book, drinks);
-    for (const d of drinks) {
-      doc.addPage();
-      addDrinkPage(doc, book, d);
-    }
-    if (book.ingredients.length > 0) {
-      doc.addPage();
-      addIngredientPage(doc, book);
+  }
+  for (const d of drinks) {
+    nextPage();
+    addDrinkPage(doc, book, d);
+  }
+  if (options.priceList !== 'none') {
+    const used = new Set(drinks.flatMap((d) => d.lines.map((l) => l.ingredientId)));
+    const ingredients =
+      options.priceList === 'all' ? book.ingredients : book.ingredients.filter((i) => used.has(i.id));
+    if (ingredients.length > 0) {
+      nextPage();
+      addIngredientPage(doc, ingredients, options.priceList === 'used');
     }
   }
   addFooters(doc);
@@ -322,10 +350,15 @@ function safeFileName(s: string): string {
   return s.replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '_') || 'drink';
 }
 
-export function downloadDrinksPdf(book: DrinkBook, only?: Drink): void {
+export function pdfFileName(book: DrinkBook, options: PdfOptions): string {
   const date = new Date().toISOString().slice(0, 10);
-  const name = only
-    ? `SOP_${safeFileName(only.name)}_${date}.pdf`
-    : `Blue_Mansion_Drinks_SOP_Costing_${date}.pdf`;
-  buildDrinksPdf(book, only).save(name);
+  const drinks = pickDrinks(book, options.drinkIds);
+  if (drinks.length === 1 && !options.summary) return `SOP_${safeFileName(drinks[0].name)}_${date}.pdf`;
+  const all = !options.drinkIds || drinks.length === book.drinks.length;
+  const part = all ? '' : `_${safeFileName(options.label ?? `${drinks.length}_drinks`)}`;
+  return `Blue_Mansion_Drinks_SOP_Costing${part}_${date}.pdf`;
+}
+
+export function downloadDrinksPdf(book: DrinkBook, options: PdfOptions = ALL_DRINKS_PDF): void {
+  buildDrinksPdf(book, options).save(pdfFileName(book, options));
 }

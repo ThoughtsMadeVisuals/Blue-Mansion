@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Drink, DrinkBook, Ingredient } from '../drinkCosting';
 import { costDrink, costPerUnit, drinksUsing, formatQty, sanitizeBook, targetFor } from '../drinkCosting';
-import { buildDrinksPdf } from '../drinkPdf';
+import { buildDrinksPdf, pdfFileName } from '../drinkPdf';
 
 const gin: Ingredient = { id: 'gin', name: 'Gin', unit: 'ml', packSize: 700, packPrice: 140 };
 const tonic: Ingredient = { id: 'tonic', name: 'Tonic water', unit: 'ml', packSize: 200, packPrice: 4 };
@@ -87,7 +87,21 @@ describe('PDF', () => {
   });
 
   it('builds a single-drink SOP', () => {
-    expect(buildDrinksPdf(book, gt).getNumberOfPages()).toBe(1);
+    expect(buildDrinksPdf(book, { drinkIds: [gt.id], summary: false, priceList: 'none' }).getNumberOfPages()).toBe(1);
+  });
+
+  it('builds only the chosen drinks, with or without summary and price list', () => {
+    const pages = (o: Parameters<typeof buildDrinksPdf>[1]) => buildDrinksPdf(book, o).getNumberOfPages();
+    expect(pages({ drinkIds: ['b'], summary: true, priceList: 'used' })).toBe(3);
+    expect(pages({ drinkIds: ['b'], summary: false, priceList: 'used' })).toBe(2);
+    expect(pages({ drinkIds: ['gt', 'b'], summary: false, priceList: 'none' })).toBe(2);
+    expect(pages({ drinkIds: [], summary: true, priceList: 'all' })).toBe(1);
+  });
+
+  it('names the file after what is in it', () => {
+    expect(pdfFileName(book, { drinkIds: ['gt'], summary: false, priceList: 'none' })).toMatch(/^SOP_Gin_Tonic_\d{4}-\d\d-\d\d\.pdf$/);
+    expect(pdfFileName(book, { drinkIds: ['gt'], summary: true, priceList: 'used', label: 'Highball' })).toMatch(/_SOP_Costing_Highball_/);
+    expect(pdfFileName(book, { summary: true, priceList: 'all' })).toMatch(/^Blue_Mansion_Drinks_SOP_Costing_\d{4}/);
   });
 });
 

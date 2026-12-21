@@ -32,6 +32,8 @@ import {
 import { formatRM } from '../../utils/formatters';
 import { IngredientsPanel } from './IngredientsPanel';
 import { DrinkEditor } from './DrinkEditor';
+import { DownloadPdfDialog } from './DownloadPdfDialog';
+import type { PdfOptions } from '../../utils/drinkPdf';
 
 interface DrinksSopPageProps {
   onNotice: (tone: 'error' | 'warning' | 'info', text: string) => void;
@@ -42,6 +44,7 @@ const btn =
 
 export const DrinksSopPage: React.FC<DrinksSopPageProps> = ({ onNotice }) => {
   const [book, setBook] = useState<DrinkBook>(() => loadDrinkBook());
+  const [pdfOpen, setPdfOpen] = useState(false);
   const [editing, setEditing] = useState<{ drink: Drink; isNew: boolean } | null>(null);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [query, setQuery] = useState('');
@@ -183,11 +186,11 @@ export const DrinksSopPage: React.FC<DrinksSopPageProps> = ({ onNotice }) => {
     else setTargetInput(String(Math.round(book.targetCostPct * 100)));
   };
 
-  const downloadPdf = async (only?: Drink) => {
+  const downloadPdf = async (options: PdfOptions) => {
     try {
       // Loaded on demand: the PDF library is large and only needed here
       const { downloadDrinksPdf } = await import('../../utils/drinkPdf');
-      downloadDrinksPdf(book, only);
+      downloadDrinksPdf(book, options);
     } catch (err) {
       onNotice('error', `Could not create the PDF: ${err instanceof Error ? err.message : 'unknown error'}`);
     }
@@ -260,10 +263,10 @@ export const DrinksSopPage: React.FC<DrinksSopPageProps> = ({ onNotice }) => {
           <button
             type="button"
             disabled={book.drinks.length === 0}
-            onClick={() => void downloadPdf()}
+            onClick={() => setPdfOpen(true)}
             className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
           >
-            <FileDown className="h-3.5 w-3.5" /> Download all as PDF
+            <FileDown className="h-3.5 w-3.5" /> Download PDF
           </button>
         </div>
       </div>
@@ -437,7 +440,7 @@ export const DrinksSopPage: React.FC<DrinksSopPageProps> = ({ onNotice }) => {
                             <button type="button" className={btn} onClick={() => duplicateDrink(d)}>
                               <Copy className="h-3.5 w-3.5" /> Duplicate
                             </button>
-                            <button type="button" className={btn} onClick={() => void downloadPdf(d)}>
+                            <button type="button" className={btn} onClick={() => void downloadPdf({ drinkIds: [d.id], summary: false, priceList: 'none' })}>
                               <FileDown className="h-3.5 w-3.5" /> PDF
                             </button>
                             <button
@@ -521,6 +524,21 @@ export const DrinksSopPage: React.FC<DrinksSopPageProps> = ({ onNotice }) => {
           </div>
         )}
       </section>
+
+      {pdfOpen && (
+        <DownloadPdfDialog
+          drinks={book.drinks}
+          ingredientCount={book.ingredients.length}
+          initialSelection={
+            category || query.trim() ? visible.map((d) => d.id) : book.drinks.map((d) => d.id)
+          }
+          onDownload={(options) => {
+            setPdfOpen(false);
+            void downloadPdf(options);
+          }}
+          onClose={() => setPdfOpen(false)}
+        />
+      )}
 
       {editing && (
         <DrinkEditor
