@@ -318,19 +318,19 @@ export const DrinksSopPage: React.FC<DrinksSopPageProps> = ({ onNotice }) => {
                           </span>
                         )}
                       </span>
-                      <span className="col-span-4 text-xs text-slate-500 sm:col-span-2">{d.category || '—'}</span>
-                      <span className="col-span-2 text-right tabular-nums sm:col-span-1">{formatRM(c.totalCost)}</span>
-                      <span className="col-span-2 text-right tabular-nums text-slate-600 sm:col-span-2">
+                      <span className="col-span-3 truncate text-xs text-slate-500 sm:col-span-2">{d.category || '—'}</span>
+                      <span className="col-span-3 whitespace-nowrap text-right tabular-nums sm:col-span-1">{formatRM(c.totalCost)}</span>
+                      <span className="col-span-3 whitespace-nowrap text-right tabular-nums text-slate-600 sm:col-span-2">
                         {c.sellingPrice > 0 ? formatRM(c.sellingPrice) : '—'}
                       </span>
                       <span
-                        className={`col-span-2 text-right font-semibold tabular-nums sm:col-span-1 ${
+                        className={`col-span-3 whitespace-nowrap text-right font-semibold tabular-nums sm:col-span-1 ${
                           c.costPct == null ? 'text-slate-400' : over ? 'text-rose-600' : 'text-emerald-700'
                         }`}
                       >
                         {formatPct(c.costPct)}
                       </span>
-                      <span className="col-span-2 hidden text-right tabular-nums sm:block">
+                      <span className="col-span-2 hidden whitespace-nowrap text-right tabular-nums sm:block">
                         {c.sellingPrice > 0 ? formatRM(c.grossProfit) : '—'}
                       </span>
                     </button>
@@ -364,8 +364,8 @@ export const DrinksSopPage: React.FC<DrinksSopPageProps> = ({ onNotice }) => {
                         </div>
 
                         <div className="grid gap-4 lg:grid-cols-2">
-                          <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-                            <table className="w-full text-xs">
+                          <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+                            <table className="w-full whitespace-nowrap text-xs">
                               <thead className="bg-slate-100 text-slate-600">
                                 <tr>
                                   <th className="px-3 py-1.5 text-left font-semibold">Ingredient</th>

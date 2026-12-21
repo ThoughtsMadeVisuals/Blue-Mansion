@@ -31,9 +31,13 @@ const inputCls =
   'w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500';
 
 export const IngredientsPanel: React.FC<IngredientsPanelProps> = ({ ingredients, drinks, onChange }) => {
-  const [form, setForm] = useState<FormState>(EMPTY_FORM);
+  const [form, setFormState] = useState<FormState>(EMPTY_FORM);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [error, setError] = useState('');
+  const setForm = (next: FormState) => {
+    setFormState(next);
+    setError('');
+  };
   const [query, setQuery] = useState('');
 
   const sorted = useMemo(() => {
@@ -48,7 +52,7 @@ export const IngredientsPanel: React.FC<IngredientsPanelProps> = ({ ingredients,
   const preview = packSize > 0 && packPrice >= 0 && form.packPrice !== '' ? packPrice / packSize : null;
 
   const reset = () => {
-    setForm(EMPTY_FORM);
+    setFormState(EMPTY_FORM);
     setEditingId(null);
     setError('');
   };
@@ -78,7 +82,6 @@ export const IngredientsPanel: React.FC<IngredientsPanelProps> = ({ ingredients,
 
   const startEdit = (i: Ingredient) => {
     setEditingId(i.id);
-    setError('');
     setForm({
       name: i.name,
       unit: i.unit,
@@ -219,7 +222,7 @@ export const IngredientsPanel: React.FC<IngredientsPanelProps> = ({ ingredients,
             />
           )}
           <div className="mt-3 max-h-96 overflow-auto rounded-xl border border-slate-200">
-            <table className="w-full text-left text-xs">
+            <table className="w-full min-w-[640px] whitespace-nowrap text-left text-xs">
               <thead className="sticky top-0 bg-slate-100 text-slate-600">
                 <tr>
                   <th className="px-3 py-2 font-semibold">Ingredient</th>
