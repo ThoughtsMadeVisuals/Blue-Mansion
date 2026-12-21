@@ -34,6 +34,31 @@ import { OutletBreakdownPanel } from './components/OutletBreakdownPanel';
 import { ReceiptsPanel } from './components/ReceiptsPanel';
 import { MethodologyPanel } from './components/MethodologyPanel';
 import { SalesByTypePanel } from './components/SalesByTypePanel';
+import { CostingPanel } from './components/CostingPanel';
+import {
+  clearItemCosts,
+  loadItemCosts,
+  loadTargetCostPct,
+  makeCostResolver,
+  countIngredients,
+  parseCostFile,
+  saveItemCosts,
+  saveTargetCostPct,
+  type ItemCosts,
+} from './utils/costing';
+import {
+  type CostSheet,
+  type ServingSettings,
+  clearCostSheet,
+  loadCostSheet,
+  loadServings,
+  saveCostSheet,
+  saveServings,
+} from './utils/costSheet';
+import { loadCustomMenuLines } from './utils/menus';
+import { DEFAULT_COST_SHEET } from './utils/defaultCostSheet';
+import { MenuItemsTab } from './components/MenuItemsTab';
+import { ComplimentaryTab } from './components/ComplimentaryTab';
 import { DrinksSopPage } from './components/drinks/DrinksSopPage';
 
 type View = 'sales' | 'drinks';
@@ -82,6 +107,16 @@ export function App() {
   const [notices, setNotices] = useState<Notice[]>([]);
   const [isMappingOpen, setIsMappingOpen] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState<string | null>(null);
+  const [itemCosts, setItemCosts] = useState<ItemCosts>(() => loadItemCosts());
+  const [targetCostPct, setTargetCostPct] = useState<number>(() => loadTargetCostPct());
+  const [costSheet, setCostSheet] = useState<CostSheet | null>(() => loadCostSheet(DEFAULT_COST_SHEET));
+  const [servings, setServings] = useState<ServingSettings>(() => loadServings());
+  const [activeTab, setActiveTab] = useState<'report' | 'menu' | 'complimentary'>('report');
+  const resolveCost = useMemo(
+    () => makeCostResolver(itemCosts, costSheet, servings, loadCustomMenuLines() ?? undefined),
+    // The menu list is read when costs change; edits to it apply on the next change or reload
+    [itemCosts, costSheet, servings, activeTab]
+  );
 
   const [view, setView] = useState<View>(() => loadView());
 
@@ -212,7 +247,7 @@ export function App() {
   const handleResetAll = () => {
     if (
       !window.confirm(
-        'Reset the whole app? This removes every loaded file, your mapping rules and all filters from this browser.'
+        'Reset the whole app? This removes every loaded file, your mapping rules, item costs and all filters from this browser.'
       )
     ) {
       return;
@@ -223,8 +258,65 @@ export function App() {
     setIsMappingOpen(false);
     clearMappingRules();
     setRules(createDefaultMappingRules());
+    clearItemCosts();
+    setItemCosts({});
+    clearCostSheet();
+    setCostSheet(DEFAULT_COST_SHEET);
+    setServings(loadServings());
+    setTargetCostPct(loadTargetCostPct());
     void clearAllStoredData();
     setNotices([{ id: ++noticeSeq, tone: 'info', text: 'App reset. All data has been cleared.' }]);
+  };
+
+  const commitCosts = (next: ItemCosts) => {
+    setItemCosts(next);
+    saveItemCosts(next);
+  };
+
+  const handleChangeCosts = (products: string[], cost: number | null) => {
+    const next = { ...itemCosts };
+    for (const product of products) {
+      if (cost === null) delete next[product];
+      else next[product] = cost;
+    }
+    commitCosts(next);
+  };
+  const handleChangeCost = (product: string, cost: number | null) => handleChangeCosts([product], cost);
+
+  const handleImportCosts = async (file: File) => {
+    try {
+      const result = await parseCostFile(file);
+      if (result.kind === 'sheet') {
+        if (result.items.length === 0) {
+          addNotice('warning', `"${file.name}" has no rows with both an item name and a cost.`);
+          return;
+        }
+        const sheet: CostSheet = { fileName: file.name, importedAt: new Date().toISOString(), items: result.items };
+        setCostSheet(sheet);
+        saveCostSheet(sheet);
+        const ingredients = countIngredients(result.items);
+        addNotice(
+          'info',
+          `Imported the stock list "${file.name}": ${result.items.length} items with a cost (from column "${result.costColumn}")${ingredients > 0 ? `, of which ${ingredients} are raw ingredients and are not matched to items sold` : ''}. Costs you typed in still come first.`
+        );
+        return;
+      }
+      const count = Object.keys(result.costs).length;
+      if (count === 0) {
+        addNotice('warning', `"${file.name}" has no rows with both an item name and a cost.`);
+        return;
+      }
+      commitCosts({ ...itemCosts, ...result.costs });
+      addNotice(
+        'info',
+        `Imported ${count.toLocaleString('en-US')} unit costs from "${file.name}" (item column "${result.itemColumn}", cost column "${result.costColumn}"${result.skipped > 0 ? `; ${result.skipped} rows skipped with no item or cost` : ''}).`
+      );
+    } catch (err) {
+      addNotice(
+        'error',
+        `Could not import costs from "${file.name}": ${err instanceof Error ? err.message : 'unknown error'}`
+      );
+    }
   };
 
   const handleSaveRules = (nextRules: MappingRules) => {
@@ -302,7 +394,7 @@ export function App() {
           <nav className="flex rounded-xl bg-slate-100 p-1 print:hidden" aria-label="Sections">
             {(
               [
-                ['sales', 'Sales Report', BarChart3],
+                ['sales', 'Sales Analytics', BarChart3],
                 ['drinks', 'Drinks SOP & Costing', Martini],
               ] as const
             ).map(([key, label, Icon]) => (
@@ -406,6 +498,44 @@ export function App() {
               onOpenMapping={() => setIsMappingOpen(true)}
             />
 
+            <div role="tablist" aria-label="Report views" className="flex gap-1 border-b border-slate-200 print:hidden">
+              {(
+                [
+                  ['report', 'Sales Report'],
+                  ['menu', 'Menu Items'],
+                  ['complimentary', 'Complimentary'],
+                ] as const
+              ).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === key}
+                  onClick={() => setActiveTab(key)}
+                  className={`-mb-px border-b-2 px-4 py-2 text-sm font-medium cursor-pointer ${
+                    activeTab === key
+                      ? 'border-indigo-600 text-indigo-700'
+                      : 'border-transparent text-slate-500 hover:text-slate-800'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            {activeTab === 'menu' && (
+              <MenuItemsTab
+                dataset={dataset}
+                filters={filters}
+                resolve={resolveCost}
+                targetCostPct={targetCostPct}
+                onChangeCost={handleChangeCosts}
+              />
+            )}
+            {activeTab === 'complimentary' && <ComplimentaryTab dataset={dataset} filters={filters} />}
+
+            {activeTab === 'report' && (
+            <>
             <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-slate-200 pb-3">
               <div>
                 <h2 className="text-xl font-bold text-slate-900">
@@ -496,9 +626,34 @@ export function App() {
               onSelectProduct={setSelectedProduct}
             />
 
+            <CostingPanel
+              items={report.salesByItem}
+              outletLabel={outletLabel}
+              resolve={resolveCost}
+              targetCostPct={targetCostPct}
+              onChangeCost={handleChangeCost}
+              sheet={costSheet}
+              servings={servings}
+              onChangeServings={(v) => {
+                setServings(v);
+                saveServings(v);
+              }}
+              onRemoveSheet={() => {
+                setCostSheet(null);
+                saveCostSheet(null);
+              }}
+              onImportFile={(file) => void handleImportCosts(file)}
+              onChangeTarget={(pct) => {
+                setTargetCostPct(pct);
+                saveTargetCostPct(pct);
+              }}
+            />
+
             <ReceiptsPanel report={report} outletLabel={outletLabel} />
 
             <MethodologyPanel dataset={dataset} report={report} filters={filters} />
+            </>
+            )}
 
             {isMappingOpen && (
               <MappingModal
