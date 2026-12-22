@@ -522,7 +522,7 @@ export const BLUE_MANSION_DRINKS: DrinkBook = {
       "steps": [
         "Juice and strain watermelon, add syrups, stir, bottle and label."
       ],
-      "notes": "Batch size from the drinks costing workbook (Prep Recipes sheet). The workbook notes that 916 g watermelon juice is as written in the original recipe; check whether it should be 91.6 g."
+      "notes": "Batch size from the drinks costing workbook (Prep Recipes sheet). 916 g watermelon juice per batch, as in the original recipe (confirmed by the owner, 22 Dec 2026)."
     },
     {
       "id": "ing_pina-colada-mixer",
