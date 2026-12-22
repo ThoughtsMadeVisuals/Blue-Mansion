@@ -1,13 +1,16 @@
 import React, { useMemo, useState } from 'react';
-import { Plus, Trash2, X } from 'lucide-react';
-import type { Drink, Ingredient } from '../../utils/drinkCosting';
-import { costDrink, costPerUnit, formatPct, formatUnitCost } from '../../utils/drinkCosting';
+import { X } from 'lucide-react';
+import type { Drink, Ingredient, Mixer } from '../../utils/drinkCosting';
+import { costDrink, costIndex, formatPct } from '../../utils/drinkCosting';
 import { formatRM } from '../../utils/formatters';
+import type { LineDraft } from './RecipeLinesField';
+import { RecipeLinesField, fromLineDrafts, inputCls, labelCls, toLineDrafts } from './RecipeLinesField';
 
 interface DrinkEditorProps {
   drink: Drink;
   isNew: boolean;
   ingredients: Ingredient[];
+  mixers: Mixer[];
   categories: string[];
   existingNames: string[];
   targetCostPct: number;
@@ -15,22 +18,11 @@ interface DrinkEditorProps {
   onClose: () => void;
 }
 
-interface LineDraft {
-  key: number;
-  ingredientId: string;
-  quantity: string;
-}
-
-let lineSeq = 0;
-
-const inputCls =
-  'w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500';
-const labelCls = 'mb-1 block text-[11px] font-medium text-slate-600';
-
 export const DrinkEditor: React.FC<DrinkEditorProps> = ({
   drink,
   isNew,
   ingredients,
+  mixers,
   categories,
   existingNames,
   targetCostPct,
@@ -45,20 +37,12 @@ export const DrinkEditor: React.FC<DrinkEditorProps> = ({
   const [target, setTarget] = useState(
     drink.targetCostPct ? String(Math.round(drink.targetCostPct * 1000) / 10) : ''
   );
-  const [lines, setLines] = useState<LineDraft[]>(() =>
-    drink.lines.length
-      ? drink.lines.map((l) => ({ key: ++lineSeq, ingredientId: l.ingredientId, quantity: String(l.quantity) }))
-      : [{ key: ++lineSeq, ingredientId: '', quantity: '' }]
-  );
+  const [lines, setLines] = useState<LineDraft[]>(() => toLineDrafts(drink.lines));
   const [steps, setSteps] = useState(drink.steps.join('\n'));
   const [notes, setNotes] = useState(drink.notes);
   const [error, setError] = useState('');
 
-  const sortedIngredients = useMemo(
-    () => [...ingredients].sort((a, b) => a.name.localeCompare(b.name)),
-    [ingredients]
-  );
-  const byId = useMemo(() => new Map(ingredients.map((i) => [i.id, i])), [ingredients]);
+  const index = useMemo(() => costIndex(ingredients, mixers), [ingredients, mixers]);
 
   const draft: Drink = {
     ...drink,
@@ -68,21 +52,16 @@ export const DrinkEditor: React.FC<DrinkEditorProps> = ({
     garnish: garnish.trim(),
     sellingPrice: Number(price) > 0 ? Number(price) : 0,
     targetCostPct: Number(target) > 0 && Number(target) < 100 ? Number(target) / 100 : undefined,
-    lines: lines
-      .filter((l) => l.ingredientId)
-      .map((l) => ({ ingredientId: l.ingredientId, quantity: Number(l.quantity) || 0 })),
+    lines: fromLineDrafts(lines),
     steps: steps
       .split('\n')
       .map((s) => s.replace(/^\s*\d+[.)]\s*/, '').trim())
       .filter(Boolean),
     notes: notes.trim(),
   };
-  const costing = costDrink(draft, ingredients);
+  const costing = costDrink(draft, index);
   const effectiveTarget = draft.targetCostPct ?? targetCostPct;
   const over = costing.costPct != null && costing.costPct > effectiveTarget;
-
-  const updateLine = (key: number, patch: Partial<LineDraft>) =>
-    setLines((prev) => prev.map((l) => (l.key === key ? { ...l, ...patch } : l)));
 
   const save = () => {
     if (!draft.name) return setError('Enter the drink name.');
@@ -185,76 +164,14 @@ export const DrinkEditor: React.FC<DrinkEditorProps> = ({
             </label>
           </div>
 
-          <div>
-            <div className="mb-2 flex items-baseline justify-between">
-              <span className="text-sm font-semibold text-slate-900">Recipe (per drink)</span>
-              {ingredients.length === 0 && (
-                <span className="text-xs text-amber-700">Add ingredients in the list first, then pick them here.</span>
-              )}
-            </div>
-            <div className="space-y-2">
-              {lines.map((l) => {
-                const ing = byId.get(l.ingredientId);
-                const qty = Number(l.quantity) || 0;
-                const cpu = ing ? costPerUnit(ing) : 0;
-                return (
-                  <div key={l.key} className="grid grid-cols-12 items-center gap-2">
-                    <select
-                      className={`${inputCls} col-span-12 sm:col-span-6`}
-                      value={l.ingredientId}
-                      onChange={(e) => updateLine(l.key, { ingredientId: e.target.value })}
-                      aria-label="Ingredient"
-                    >
-                      <option value="">Choose ingredient…</option>
-                      {l.ingredientId && !ing && <option value={l.ingredientId}>Missing ingredient (deleted)</option>}
-                      {sortedIngredients.map((i) => (
-                        <option key={i.id} value={i.id}>
-                          {i.name}
-                        </option>
-                      ))}
-                    </select>
-                    <div className="col-span-5 flex items-center gap-1.5 sm:col-span-2">
-                      <input
-                        className={inputCls}
-                        type="number"
-                        step="any"
-                        inputMode="decimal"
-                        value={l.quantity}
-                        onChange={(e) => updateLine(l.key, { quantity: e.target.value })}
-                        aria-label="Amount"
-                      />
-                      <span className="w-6 text-xs text-slate-500">{ing ? (ing.unit === 'pc' ? 'pc' : ing.unit) : ''}</span>
-                    </div>
-                    <span className="col-span-5 text-right text-xs tabular-nums text-slate-500 sm:col-span-3">
-                      {ing ? (
-                        <>
-                          {formatUnitCost(cpu, ing.unit)} ·{' '}
-                          <strong className="text-slate-900">{formatRM(qty * cpu)}</strong>
-                        </>
-                      ) : (
-                        '—'
-                      )}
-                    </span>
-                    <button
-                      type="button"
-                      aria-label="Remove line"
-                      onClick={() => setLines((prev) => prev.filter((x) => x.key !== l.key))}
-                      className="col-span-2 justify-self-end rounded p-1 text-slate-500 hover:bg-rose-100 hover:text-rose-700 cursor-pointer sm:col-span-1"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-            <button
-              type="button"
-              onClick={() => setLines((prev) => [...prev, { key: ++lineSeq, ingredientId: '', quantity: '' }])}
-              className="mt-2 inline-flex items-center gap-1 rounded-lg border border-dashed border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
-            >
-              <Plus className="h-3.5 w-3.5" /> Add ingredient line
-            </button>
-          </div>
+          <RecipeLinesField
+            title="Recipe (per drink)"
+            lines={lines}
+            onChange={setLines}
+            index={index}
+            ingredients={ingredients}
+            mixers={mixers}
+          />
 
           <div className="grid grid-cols-2 gap-2 rounded-xl bg-slate-50 p-3 text-center sm:grid-cols-4">
             <div>

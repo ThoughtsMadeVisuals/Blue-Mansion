@@ -1,6 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import type { Drink, DrinkBook, Ingredient } from '../drinkCosting';
-import { costDrink, costPerUnit, drinksUsing, formatQty, sanitizeBook, targetFor } from '../drinkCosting';
+import type { Drink, DrinkBook, Ingredient, Mixer } from '../drinkCosting';
+import {
+  costDrink,
+  costIndex,
+  costMixer,
+  costPerUnit,
+  drinksUsing,
+  emptyBook,
+  emptyDrink,
+  formatQty,
+  mergeBooks,
+  mixersUsing,
+  sanitizeBook,
+  targetFor,
+  usedIds,
+} from '../drinkCosting';
 import { buildDrinksPdf, pdfFileName } from '../drinkPdf';
 
 const gin: Ingredient = { id: 'gin', name: 'Gin', unit: 'ml', packSize: 700, packPrice: 140 };
@@ -79,7 +93,7 @@ describe('backup files', () => {
 });
 
 describe('PDF', () => {
-  const book: DrinkBook = { ingredients: [gin, tonic, lime], drinks: [gt, { ...gt, id: 'b', name: 'Big G&T' }], targetCostPct: 0.3 };
+  const book: DrinkBook = { ingredients: [gin, tonic, lime], mixers: [], drinks: [gt, { ...gt, id: 'b', name: 'Big G&T' }], targetCostPct: 0.3 };
 
   it('has a summary page, one page per drink and a price list', () => {
     const doc = buildDrinksPdf(book);
@@ -134,5 +148,61 @@ describe('money display', () => {
     expect(formatRM(2.8049999999999997)).toBe('RM 2.81');
     expect(formatRM(2.804)).toBe('RM 2.80');
     expect(formatRM(-1.005)).toBe('RM -1.01');
+  });
+});
+
+describe('house-made mixers', () => {
+  const sugar: Ingredient = { id: 'sugar', name: 'Sugar', unit: 'g', packSize: 1000, packPrice: 4 };
+  const water: Ingredient = { id: 'water', name: 'Water', unit: 'ml', packSize: 1000, packPrice: 0 };
+  const syrup: Mixer = {
+    id: 'syrup', name: 'Syrup', unit: 'ml', lines: [{ ingredientId: 'sugar', quantity: 500 }, { ingredientId: 'water', quantity: 500 }],
+    batchYield: 0, shelfLife: '2 weeks', steps: ['Dissolve'], notes: '',
+  };
+  const cordial: Mixer = {
+    ...syrup, id: 'cordial', name: 'Cordial', lines: [{ ingredientId: 'syrup', quantity: 200 }, { ingredientId: 'water', quantity: 200 }],
+    batchYield: 300,
+  };
+
+  it('works out cost per ml from the batch, using a set yield or the sum of amounts', () => {
+    const index = costIndex([sugar, water], [syrup, cordial]);
+    expect(index.get('syrup')!.costPerUnit).toBeCloseTo(0.002, 10); // RM 2 for 1000 ml
+    expect(costMixer(cordial, index)).toMatchObject({ batchYield: 300, circular: false });
+    expect(index.get('cordial')!.costPerUnit).toBeCloseTo((200 * 0.002) / 300, 10);
+  });
+
+  it('lets drinks use a mixer like an ingredient', () => {
+    const drink: Drink = { ...emptyDrink(), name: 'Lemonade', sellingPrice: 10, lines: [{ ingredientId: 'syrup', quantity: 30 }] };
+    const c = costDrink(drink, [sugar, water], [syrup]);
+    expect(c.totalCost).toBeCloseTo(0.06, 10);
+    expect(c.lines[0]).toMatchObject({ name: 'Syrup', unit: 'ml', mixer: true, missing: false });
+  });
+
+  it('costs a mixer that contains itself as 0 instead of looping', () => {
+    const a: Mixer = { ...syrup, id: 'a', name: 'A', lines: [{ ingredientId: 'b', quantity: 10 }] };
+    const b: Mixer = { ...syrup, id: 'b', name: 'B', lines: [{ ingredientId: 'a', quantity: 10 }, { ingredientId: 'sugar', quantity: 10 }] };
+    const index = costIndex([sugar], [a, b]);
+    expect(index.get('a')!.circular).toBe(true);
+    expect(index.get('a')!.costPerUnit).toBe(0);
+    expect(costMixer(b, index).circular).toBe(true);
+  });
+
+  it('finds what a set of drinks and mixers needs, down through mixers', () => {
+    const drink: Drink = { ...emptyDrink(), lines: [{ ingredientId: 'cordial', quantity: 30 }] };
+    expect([...usedIds([drink], [], [syrup, cordial])].sort()).toEqual(['cordial', 'sugar', 'syrup', 'water']);
+    expect(mixersUsing('syrup', [syrup, cordial]).map((m) => m.id)).toEqual(['cordial']);
+  });
+
+  it('reads mixers from a backup, dropping one whose ID clashes with an ingredient', () => {
+    const book = sanitizeBook({ ingredients: [sugar], mixers: [syrup, { ...syrup, id: 'sugar' }, { name: '' }] });
+    expect(book.mixers.map((m) => m.id)).toEqual(['syrup']);
+    expect(sanitizeBook({ ingredients: [] }).mixers).toEqual([]);
+  });
+
+  it('merges mixers by name and relinks the recipes', () => {
+    const mine: DrinkBook = { ...emptyBook(), ingredients: [{ ...sugar, id: 'my-sugar' }] };
+    const r = mergeBooks(mine, { ...emptyBook(), ingredients: [sugar, water], mixers: [syrup, cordial] });
+    expect(r.addedMixers).toBe(2);
+    expect(r.book.mixers[0].lines[0].ingredientId).toBe('my-sugar');
+    expect(r.book.mixers[1].lines[0].ingredientId).toBe('syrup');
   });
 });

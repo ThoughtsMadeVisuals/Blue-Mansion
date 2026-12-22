@@ -1,10 +1,15 @@
 import { jsPDF } from 'jspdf';
 import { autoTable } from 'jspdf-autotable';
-import type { Drink, DrinkBook, Ingredient } from './drinkCosting';
+import type { CostIndex, Drink, DrinkBook, Ingredient, Mixer } from './drinkCosting';
 import {
   UNIT_LABEL,
   costDrink,
+  costIndex,
+  costMixer,
   costPerUnit,
+  drinksUsing,
+  mixersUsing,
+  usedIds,
   formatPct,
   formatQty,
   formatUnitCost,
@@ -80,15 +85,57 @@ function ensureSpace(doc: jsPDF, y: number, needed: number): number {
   return y;
 }
 
-function addSummaryPage(doc: jsPDF, book: DrinkBook, drinks: Drink[]): void {
+function addSummaryPage(doc: jsPDF, book: DrinkBook, index: CostIndex, drinks: Drink[], mixers: Mixer[]): void {
+  const counts = [
+    drinks.length && `${drinks.length} drink${drinks.length === 1 ? '' : 's'}`,
+    mixers.length && `${mixers.length} house-made mixer${mixers.length === 1 ? '' : 's'}`,
+  ]
+    .filter(Boolean)
+    .join(' · ');
   let y = pageHeader(
     doc,
-    'Drinks Costing Summary',
-    `${drinks.length} drink${drinks.length === 1 ? '' : 's'} · cost % in red is above that drink's target · prices before SST & service charge · generated ${today()}`
+    drinks.length ? 'Drinks Costing Summary' : 'Mixer Costing Summary',
+    `${counts}${drinks.length ? " · cost % in red is above that drink's target · prices before SST & service charge" : ''} · generated ${today()}`
   );
+  if (drinks.length) y = addDrinkSummaryTable(doc, book, index, drinks, y);
+  if (mixers.length) {
+    if (drinks.length) {
+      y = ensureSpace(doc, y + 6, 30);
+      y = sectionTitle(doc, 'House-made mixers', y) + 1;
+    }
+    autoTable(doc, {
+      startY: y,
+      margin: { left: MARGIN, right: MARGIN },
+      head: [['#', 'Mixer', 'Batch yield', 'Batch cost', 'Cost per unit', 'Shelf life']],
+      body: mixers.map((m, i) => {
+        const c = costMixer(m, index);
+        return [
+          String(i + 1),
+          m.name,
+          formatQty(c.batchYield, m.unit),
+          rm(c.batchCost),
+          formatUnitCost(c.costPerUnit, m.unit),
+          m.shelfLife || '—',
+        ];
+      }),
+      theme: 'striped',
+      headStyles: { fillColor: INDIGO, fontSize: 9 },
+      styles: { fontSize: 9, cellPadding: 2 },
+      columnStyles: {
+        0: { cellWidth: 9, halign: 'right' },
+        2: { halign: 'right', cellWidth: 'wrap' },
+        3: { halign: 'right', cellWidth: 'wrap' },
+        4: { halign: 'right', cellWidth: 'wrap' },
+      },
+      didParseCell: alignHead([0, 2, 3, 4]),
+    });
+  }
+}
+
+function addDrinkSummaryTable(doc: jsPDF, book: DrinkBook, index: CostIndex, drinks: Drink[], y: number): number {
 
   const rows = drinks.map((d, i) => {
-    const c = costDrink(d, book.ingredients);
+    const c = costDrink(d, index);
     return {
       cells: [
         String(i + 1),
@@ -131,7 +178,7 @@ function addSummaryPage(doc: jsPDF, book: DrinkBook, drinks: Drink[]): void {
 
   y = finalY(doc) + 5;
   const priced = drinks
-    .map((d) => ({ c: costDrink(d, book.ingredients), target: targetFor(d, book) }))
+    .map((d) => ({ c: costDrink(d, index), target: targetFor(d, book) }))
     .filter(({ c }) => c.sellingPrice > 0);
   if (priced.length > 0) {
     const avg = priced.reduce((s, { c }) => s + (c.costPct ?? 0), 0) / priced.length;
@@ -144,30 +191,15 @@ function addSummaryPage(doc: jsPDF, book: DrinkBook, drinks: Drink[]): void {
       MARGIN,
       y
     );
+    y += 4;
   }
+  return y;
 }
 
-function addDrinkPage(doc: jsPDF, book: DrinkBook, drink: Drink): void {
-  const c = costDrink(drink, book.ingredients);
-  const facts = [
-    drink.category && `Category: ${drink.category}`,
-    drink.glassware && `Glass: ${drink.glassware}`,
-    drink.garnish && `Garnish: ${drink.garnish}`,
-  ]
-    .filter(Boolean)
-    .join('   ·   ');
-  let y = pageHeader(doc, drink.name, facts || undefined);
-
-  // Headline numbers
-  const boxes: Array<[string, string, boolean]> = [
-    ['Cost per drink', rm(c.totalCost), false],
-    ['Selling price', c.sellingPrice > 0 ? rm(c.sellingPrice) : 'Not set', false],
-    [`Cost % (target ${formatPct(targetFor(drink, book))})`, formatPct(c.costPct), isOverTarget(c, targetFor(drink, book))],
-    ['Gross profit', c.sellingPrice > 0 ? rm(c.grossProfit) : '—', false],
-  ];
+function addStatBoxes(doc: jsPDF, y: number, boxes: Array<[string, string, boolean]>): number {
   const pageW = doc.internal.pageSize.getWidth();
   const gap = 3;
-  const boxW = (pageW - MARGIN * 2 - gap * 3) / 4;
+  const boxW = (pageW - MARGIN * 2 - gap * (boxes.length - 1)) / boxes.length;
   boxes.forEach(([label, value, warn], i) => {
     const x = MARGIN + i * (boxW + gap);
     doc.setFillColor(248, 250, 252);
@@ -181,9 +213,68 @@ function addDrinkPage(doc: jsPDF, book: DrinkBook, drink: Drink): void {
     doc.setFontSize(12);
     if (warn) doc.setTextColor(...RED);
     else doc.setTextColor(15, 23, 42);
-    doc.text(value, x + 3, y + 12.5);
+    doc.text(doc.splitTextToSize(value, boxW - 5)[0], x + 3, y + 12.5);
   });
-  y += 23;
+  return y + 23;
+}
+
+function addStepsAndNotes(doc: jsPDF, y: number, steps: string[], notes: string): void {
+  const pageInner = doc.internal.pageSize.getWidth() - MARGIN * 2;
+  if (steps.length > 0) {
+    y = ensureSpace(doc, y, 20);
+    y = sectionTitle(doc, 'Method (SOP)', y) + 4;
+    doc.setFontSize(9.5);
+    steps.forEach((step, i) => {
+      const lines = doc.splitTextToSize(step, pageInner - 9);
+      y = ensureSpace(doc, y, lines.length * 4.6 + 2);
+      doc.setFont('helvetica', 'bold');
+      doc.setTextColor(...INDIGO);
+      doc.text(`${i + 1}.`, MARGIN, y);
+      doc.setFont('helvetica', 'normal');
+      doc.setTextColor(15, 23, 42);
+      doc.text(lines, MARGIN + 7, y);
+      y += lines.length * 4.6 + 2;
+    });
+    y += 4;
+  }
+
+  if (notes.trim()) {
+    const lines = doc.splitTextToSize(notes.trim(), pageInner);
+    y = ensureSpace(doc, y, 14);
+    y = sectionTitle(doc, 'Notes', y) + 4;
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(9.5);
+    doc.setTextColor(15, 23, 42);
+    for (const line of lines) {
+      y = ensureSpace(doc, y, 5);
+      doc.text(line, MARGIN, y);
+      y += 4.6;
+    }
+  }
+}
+
+function lineName(l: { missing: boolean; name: string; mixer?: boolean }): string {
+  if (l.missing) return 'Missing ingredient (deleted)';
+  return l.mixer ? `${l.name} (house-made mixer)` : l.name;
+}
+
+function addDrinkPage(doc: jsPDF, book: DrinkBook, index: CostIndex, drink: Drink): void {
+  const c = costDrink(drink, index);
+  const facts = [
+    drink.category && `Category: ${drink.category}`,
+    drink.glassware && `Glass: ${drink.glassware}`,
+    drink.garnish && `Garnish: ${drink.garnish}`,
+  ]
+    .filter(Boolean)
+    .join('   ·   ');
+  let y = pageHeader(doc, drink.name, facts || undefined);
+
+  y = addStatBoxes(doc, y, [
+    ['Cost per drink', rm(c.totalCost), false],
+    ['Selling price', c.sellingPrice > 0 ? rm(c.sellingPrice) : 'Not set', false],
+    [`Cost % (target ${formatPct(targetFor(drink, book))})`, formatPct(c.costPct), isOverTarget(c, targetFor(drink, book))],
+    ['Gross profit', c.sellingPrice > 0 ? rm(c.grossProfit) : '—', false],
+  ]);
 
   y = sectionTitle(doc, 'Recipe & ingredient cost', y);
   autoTable(doc, {
@@ -191,7 +282,7 @@ function addDrinkPage(doc: jsPDF, book: DrinkBook, drink: Drink): void {
     margin: { left: MARGIN, right: MARGIN },
     head: [['Ingredient', 'Amount', 'Unit cost', 'Cost', 'Share']],
     body: c.lines.map((l) => [
-      l.missing ? 'Missing ingredient (deleted)' : l.name,
+      lineName(l),
       formatQty(l.quantity, l.unit),
       l.missing ? '—' : formatUnitCost(l.costPerUnit, l.unit),
       rm(l.cost),
@@ -210,40 +301,52 @@ function addDrinkPage(doc: jsPDF, book: DrinkBook, drink: Drink): void {
     },
     didParseCell: alignHead([1, 2, 3, 4]),
   });
-  y = finalY(doc) + 9;
+  addStepsAndNotes(doc, finalY(doc) + 9, drink.steps, drink.notes);
+}
 
-  const pageInner = pageW - MARGIN * 2;
-  if (drink.steps.length > 0) {
-    y = ensureSpace(doc, y, 20);
-    y = sectionTitle(doc, 'Method (SOP)', y) + 4;
-    doc.setFontSize(9.5);
-    drink.steps.forEach((step, i) => {
-      const lines = doc.splitTextToSize(step, pageInner - 9);
-      y = ensureSpace(doc, y, lines.length * 4.6 + 2);
-      doc.setFont('helvetica', 'bold');
-      doc.setTextColor(...INDIGO);
-      doc.text(`${i + 1}.`, MARGIN, y);
-      doc.setFont('helvetica', 'normal');
-      doc.setTextColor(15, 23, 42);
-      doc.text(lines, MARGIN + 7, y);
-      y += lines.length * 4.6 + 2;
-    });
-    y += 4;
-  }
-
-  if (drink.notes.trim()) {
-    const lines = doc.splitTextToSize(drink.notes.trim(), pageInner);
-    y = ensureSpace(doc, y, 14);
-    y = sectionTitle(doc, 'Notes', y) + 4;
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(9.5);
-    doc.setTextColor(15, 23, 42);
-    for (const line of lines) {
-      y = ensureSpace(doc, y, 5);
-      doc.text(line, MARGIN, y);
-      y += 4.6;
-    }
-  }
+function addMixerPage(doc: jsPDF, book: DrinkBook, index: CostIndex, mixer: Mixer): void {
+  const c = costMixer(mixer, index);
+  const usedIn = [...drinksUsing(mixer.id, book.drinks), ...mixersUsing(mixer.id, book.mixers)].map((x) => x.name);
+  let y = pageHeader(
+    doc,
+    mixer.name,
+    ['House-made mixer', usedIn.length ? `Used in: ${usedIn.join(', ')}` : 'Not used in any drink yet'].join('   ·   ')
+  );
+  y = addStatBoxes(doc, y, [
+    ['Batch yield', formatQty(c.batchYield, mixer.unit), false],
+    ['Batch cost', rm(c.batchCost), false],
+    [`Cost per ${mixer.unit}`, formatUnitCost(c.costPerUnit, mixer.unit), false],
+    ['Shelf life', mixer.shelfLife || '—', false],
+  ]);
+  y = sectionTitle(doc, 'Recipe (one batch) & ingredient cost', y);
+  autoTable(doc, {
+    startY: y,
+    margin: { left: MARGIN, right: MARGIN },
+    head: [['Ingredient', 'Amount', 'Unit cost', 'Cost', 'Share']],
+    body: c.lines.map((l) => [
+      lineName(l),
+      formatQty(l.quantity, l.unit),
+      l.missing ? '—' : formatUnitCost(l.costPerUnit, l.unit),
+      rm(l.cost),
+      c.batchCost > 0 ? `${((l.cost / c.batchCost) * 100).toFixed(0)}%` : '—',
+    ]),
+    foot: [
+      [`Batch cost (${formatQty(c.batchYield, mixer.unit)})`, '', '', rm(c.batchCost), c.batchCost > 0 ? '100%' : ''],
+      [`Cost per ${mixer.unit}`, '', '', formatUnitCost(c.costPerUnit, mixer.unit), ''],
+    ],
+    theme: 'grid',
+    headStyles: { fillColor: INDIGO, fontSize: 9 },
+    footStyles: { fillColor: [241, 245, 249], textColor: [15, 23, 42], fontSize: 9 },
+    styles: { fontSize: 9, cellPadding: 2 },
+    columnStyles: {
+      1: { halign: 'right', cellWidth: 'wrap' },
+      2: { halign: 'right', cellWidth: 'wrap' },
+      3: { halign: 'right', cellWidth: 'wrap' },
+      4: { halign: 'right', cellWidth: 16 },
+    },
+    didParseCell: alignHead([1, 2, 3, 4]),
+  });
+  addStepsAndNotes(doc, finalY(doc) + 9, mixer.steps, mixer.notes);
 }
 
 function addIngredientPage(doc: jsPDF, ingredients: Ingredient[], onlyUsed: boolean): void {
@@ -251,7 +354,7 @@ function addIngredientPage(doc: jsPDF, ingredients: Ingredient[], onlyUsed: bool
     doc,
     'Ingredient Price List',
     `${ingredients.length} ingredient${ingredients.length === 1 ? '' : 's'} · ${
-      onlyUsed ? 'the ones the drinks in this PDF use' : 'every ingredient in the list'
+      onlyUsed ? 'the ones the drinks and mixers in this PDF use' : 'every ingredient in the list'
     }`
   );
   const sorted = [...ingredients].sort((a, b) => a.name.localeCompare(b.name));
@@ -299,6 +402,8 @@ export type PriceListOption = 'used' | 'all' | 'none';
 export interface PdfOptions {
   /** Drinks to include, by ID; leave out for every drink */
   drinkIds?: string[];
+  /** Mixers to include, by ID; left out, every mixer when drinkIds is also left out, otherwise none */
+  mixerIds?: string[];
   /** Start with the costing summary table */
   summary: boolean;
   /** Ingredient price list at the end: only what the chosen drinks use, all, or none */
@@ -316,25 +421,37 @@ function pickDrinks(book: DrinkBook, ids?: string[]): Drink[] {
     .sort((a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name));
 }
 
-/** Builds the PDF: an optional summary, one page per chosen drink, and an optional price list. */
+function pickMixers(book: DrinkBook, options: PdfOptions): Mixer[] {
+  const ids = options.mixerIds ?? (options.drinkIds ? [] : null);
+  const wanted = ids ? new Set(ids) : null;
+  return book.mixers.filter((m) => !wanted || wanted.has(m.id)).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** Builds the PDF: an optional summary, one page per chosen drink and mixer, and an optional price list. */
 export function buildDrinksPdf(book: DrinkBook, options: PdfOptions = ALL_DRINKS_PDF): jsPDF {
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+  const index = costIndex(book.ingredients, book.mixers);
   const drinks = pickDrinks(book, options.drinkIds);
+  const mixers = pickMixers(book, options);
   let first = true;
   const nextPage = () => {
     if (!first) doc.addPage();
     first = false;
   };
-  if (options.summary && drinks.length > 0) {
+  if (options.summary && drinks.length + mixers.length > 0) {
     nextPage();
-    addSummaryPage(doc, book, drinks);
+    addSummaryPage(doc, book, index, drinks, mixers);
   }
   for (const d of drinks) {
     nextPage();
-    addDrinkPage(doc, book, d);
+    addDrinkPage(doc, book, index, d);
+  }
+  for (const m of mixers) {
+    nextPage();
+    addMixerPage(doc, book, index, m);
   }
   if (options.priceList !== 'none') {
-    const used = new Set(drinks.flatMap((d) => d.lines.map((l) => l.ingredientId)));
+    const used = usedIds(drinks, mixers, book.mixers);
     const ingredients =
       options.priceList === 'all' ? book.ingredients : book.ingredients.filter((i) => used.has(i.id));
     if (ingredients.length > 0) {
@@ -353,7 +470,10 @@ function safeFileName(s: string): string {
 export function pdfFileName(book: DrinkBook, options: PdfOptions): string {
   const date = new Date().toISOString().slice(0, 10);
   const drinks = pickDrinks(book, options.drinkIds);
-  if (drinks.length === 1 && !options.summary) return `SOP_${safeFileName(drinks[0].name)}_${date}.pdf`;
+  const mixers = pickMixers(book, options);
+  const only = [...drinks, ...mixers];
+  if (only.length === 1 && !options.summary) return `SOP_${safeFileName(only[0].name)}_${date}.pdf`;
+  if (drinks.length === 0) return `Blue_Mansion_Mixers_SOP_Costing_${date}.pdf`;
   const all = !options.drinkIds || drinks.length === book.drinks.length;
   const part = all ? '' : `_${safeFileName(options.label ?? `${drinks.length}_drinks`)}`;
   return `Blue_Mansion_Drinks_SOP_Costing${part}_${date}.pdf`;

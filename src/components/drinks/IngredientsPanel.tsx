@@ -1,11 +1,12 @@
 import React, { useMemo, useState } from 'react';
 import { Package, Pencil, Plus, Trash2, X } from 'lucide-react';
-import type { Drink, Ingredient, IngredientUnit } from '../../utils/drinkCosting';
+import type { Drink, Ingredient, IngredientUnit, Mixer } from '../../utils/drinkCosting';
 import {
   INGREDIENT_UNITS,
   UNIT_LABEL,
   costPerUnit,
   drinksUsing,
+  mixersUsing,
   formatUnitCost,
   newId,
   usableYield,
@@ -15,6 +16,7 @@ import { formatRM } from '../../utils/formatters';
 interface IngredientsPanelProps {
   ingredients: Ingredient[];
   drinks: Drink[];
+  mixers: Mixer[];
   onChange: (next: Ingredient[]) => void;
 }
 
@@ -41,7 +43,7 @@ const EMPTY_FORM: FormState = {
 const inputCls =
   'w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500';
 
-export const IngredientsPanel: React.FC<IngredientsPanelProps> = ({ ingredients, drinks, onChange }) => {
+export const IngredientsPanel: React.FC<IngredientsPanelProps> = ({ ingredients, drinks, mixers, onChange }) => {
   const [form, setFormState] = useState<FormState>(EMPTY_FORM);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [error, setError] = useState('');
@@ -89,6 +91,8 @@ export const IngredientsPanel: React.FC<IngredientsPanelProps> = ({ ingredients,
       (i) => i.id !== editingId && i.name.toLowerCase() === name.toLowerCase()
     );
     if (clash) return setError(`"${clash.name}" is already in the list.`);
+    const mixerClash = mixers.find((m) => m.name.toLowerCase() === name.toLowerCase());
+    if (mixerClash) return setError(`"${mixerClash.name}" is a house-made mixer. Use a different name.`);
 
     const item: Ingredient = {
       id: editingId ?? newId('ing'),
@@ -117,13 +121,19 @@ export const IngredientsPanel: React.FC<IngredientsPanelProps> = ({ ingredients,
     });
   };
 
+  const usedLabel = (id: string) => {
+    const d = drinksUsing(id, drinks).length;
+    const m = mixersUsing(id, mixers).length;
+    return [d && `${d} drink${d === 1 ? '' : 's'}`, m && `${m} mixer${m === 1 ? '' : 's'}`].filter(Boolean).join(', ');
+  };
+
   const remove = (i: Ingredient) => {
-    const used = drinksUsing(i.id, drinks);
+    const used = [...drinksUsing(i.id, drinks), ...mixersUsing(i.id, mixers)];
     const msg = used.length
-      ? `"${i.name}" is used in ${used.length} drink${used.length === 1 ? '' : 's'} (${used
+      ? `"${i.name}" is used in ${usedLabel(i.id)} (${used
           .slice(0, 5)
           .map((d) => d.name)
-          .join(', ')}${used.length > 5 ? '…' : ''}). Delete it anyway? Those drinks will show it as missing.`
+          .join(', ')}${used.length > 5 ? '…' : ''}). Delete it anyway? They will show it as missing.`
       : `Delete "${i.name}"?`;
     if (!window.confirm(msg)) return;
     onChange(ingredients.filter((x) => x.id !== i.id));
@@ -290,7 +300,7 @@ export const IngredientsPanel: React.FC<IngredientsPanelProps> = ({ ingredients,
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {sorted.map((i) => {
-                  const used = drinksUsing(i.id, drinks).length;
+                  const used = usedLabel(i.id);
                   return (
                     <tr key={i.id} className={editingId === i.id ? 'bg-indigo-50' : 'hover:bg-slate-50'}>
                       <td className="max-w-[22rem] px-3 py-1.5">
@@ -313,7 +323,7 @@ export const IngredientsPanel: React.FC<IngredientsPanelProps> = ({ ingredients,
                       </td>
                       <td className="px-3 py-1.5 text-slate-600">{i.supplier || '—'}</td>
                       <td className="px-3 py-1.5 text-right tabular-nums text-slate-600">
-                        {used ? `${used} drink${used === 1 ? '' : 's'}` : '—'}
+                        {used || '—'}
                       </td>
                       <td className="whitespace-nowrap px-3 py-1.5 text-right">
                         <button

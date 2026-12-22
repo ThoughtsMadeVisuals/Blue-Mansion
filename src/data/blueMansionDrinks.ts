@@ -1,5 +1,5 @@
 // Generated from costing/Drinks_SOP_Costing.xlsx (branch claude/elegant-gates-toq3w7, 18 Dec 2026).
-// Ingredient prices: Mangga inventory, September 2026. House-made prep recipes are costed as one batch.
+// Ingredient prices: Mangga inventory, September 2026. House-made mixers are prep recipes, costed live from these prices.
 import type { DrinkBook } from '../utils/drinkCosting';
 
 export const BLUE_MANSION_DRINKS: DrinkBook = {
@@ -365,78 +365,218 @@ export const BLUE_MANSION_DRINKS: DrinkBook = {
       "packPrice": 0.15,
       "supplier": "Estimate",
       "notes": "Packaging. Sugar sachet, stirrer, biscuit"
-    },
+    }
+  ],
+  "mixers": [
     {
       "id": "ing_simple-syrup-1-1",
       "name": "Simple syrup (1:1)",
       "unit": "ml",
-      "packSize": 2000,
-      "packPrice": 6.4,
-      "supplier": "House-made (prep recipe)",
-      "notes": "House-made batch: 1000 g Caster sugar + 1000 ml Water = 2000 ml. Method: Dissolve sugar in hot water, cool, bottle and label. Shelf life: 2 weeks, chilled. Batch cost uses the ingredient prices above as of Sep 2026; update this pack price if those change."
+      "lines": [
+        {
+          "ingredientId": "ing_caster-sugar",
+          "quantity": 1000
+        },
+        {
+          "ingredientId": "ing_water",
+          "quantity": 1000
+        }
+      ],
+      "batchYield": 0,
+      "shelfLife": "2 weeks, chilled",
+      "steps": [
+        "Dissolve sugar in hot water, cool, bottle and label."
+      ],
+      "notes": "Batch size from the drinks costing workbook (Prep Recipes sheet)."
     },
     {
       "id": "ing_mangga-mixer",
       "name": "Mangga mixer",
       "unit": "ml",
-      "packSize": 1000,
-      "packPrice": 23.95,
-      "supplier": "House-made (prep recipe)",
-      "notes": "House-made batch: 500 g Mango puree + 150 ml Lime juice (bottled) + 350 ml Simple syrup (1:1) = 1000 ml. Method: Whisk puree and lime until smooth, add syrup, whisk. Squeeze bottle, label date. Shake before use. Shelf life: 3 days, chilled. Batch cost uses the ingredient prices above as of Sep 2026; update this pack price if those change."
+      "lines": [
+        {
+          "ingredientId": "ing_mango-puree",
+          "quantity": 500
+        },
+        {
+          "ingredientId": "ing_lime-juice-bottled",
+          "quantity": 150
+        },
+        {
+          "ingredientId": "ing_simple-syrup-1-1",
+          "quantity": 350
+        }
+      ],
+      "batchYield": 0,
+      "shelfLife": "3 days, chilled",
+      "steps": [
+        "Whisk puree and lime until smooth, add syrup, whisk.",
+        "Squeeze bottle, label date.",
+        "Shake before use."
+      ],
+      "notes": "Batch size from the drinks costing workbook (Prep Recipes sheet)."
     },
     {
       "id": "ing_lychee-mixer",
       "name": "Lychee mixer",
       "unit": "ml",
-      "packSize": 100,
-      "packPrice": 1.185022,
-      "supplier": "House-made (prep recipe)",
-      "notes": "House-made batch: 65 g Lychee in syrup (can) + 5 g Lemon (fresh, juiced) + 30 ml Simple syrup (1:1) = 100 ml. Method: Combine, stir well, bottle and label. Shelf life: 3 days, chilled. Batch cost uses the ingredient prices above as of Sep 2026; update this pack price if those change."
+      "lines": [
+        {
+          "ingredientId": "ing_lychee-in-syrup-can",
+          "quantity": 65
+        },
+        {
+          "ingredientId": "ing_lemon-fresh-juiced",
+          "quantity": 5
+        },
+        {
+          "ingredientId": "ing_simple-syrup-1-1",
+          "quantity": 30
+        }
+      ],
+      "batchYield": 0,
+      "shelfLife": "3 days, chilled",
+      "steps": [
+        "Combine, stir well, bottle and label."
+      ],
+      "notes": "Batch size from the drinks costing workbook (Prep Recipes sheet)."
     },
     {
       "id": "ing_pineapple-mixer",
       "name": "Pineapple mixer",
       "unit": "ml",
-      "packSize": 120,
-      "packPrice": 2.35229,
-      "supplier": "House-made (prep recipe)",
-      "notes": "House-made batch: 35 g Passion fruit puree + 30 g Pineapple (fresh, juiced) + 5 g Lemon (fresh, juiced) + 50 ml Simple syrup (1:1) = 120 ml. Method: Juice pineapple fresh, combine all, stir, bottle and label. Shelf life: 2 days, chilled. Batch cost uses the ingredient prices above as of Sep 2026; update this pack price if those change."
+      "lines": [
+        {
+          "ingredientId": "ing_passion-fruit-puree",
+          "quantity": 35
+        },
+        {
+          "ingredientId": "ing_pineapple-fresh-juiced",
+          "quantity": 30
+        },
+        {
+          "ingredientId": "ing_lemon-fresh-juiced",
+          "quantity": 5
+        },
+        {
+          "ingredientId": "ing_simple-syrup-1-1",
+          "quantity": 50
+        }
+      ],
+      "batchYield": 0,
+      "shelfLife": "2 days, chilled",
+      "steps": [
+        "Juice pineapple fresh, combine all, stir, bottle and label."
+      ],
+      "notes": "Batch size from the drinks costing workbook (Prep Recipes sheet)."
     },
     {
       "id": "ing_strawberry-lime-mixer",
       "name": "Strawberry lime mixer",
       "unit": "ml",
-      "packSize": 115,
-      "packPrice": 2.048,
-      "supplier": "House-made (prep recipe)",
-      "notes": "House-made batch: 50 g Strawberry puree + 15 ml Lime juice (bottled) + 50 ml Simple syrup (1:1) = 115 ml. Method: Whisk together, bottle and label. Shelf life: 3 days, chilled. Batch cost uses the ingredient prices above as of Sep 2026; update this pack price if those change."
+      "lines": [
+        {
+          "ingredientId": "ing_strawberry-puree",
+          "quantity": 50
+        },
+        {
+          "ingredientId": "ing_lime-juice-bottled",
+          "quantity": 15
+        },
+        {
+          "ingredientId": "ing_simple-syrup-1-1",
+          "quantity": 50
+        }
+      ],
+      "batchYield": 0,
+      "shelfLife": "3 days, chilled",
+      "steps": [
+        "Whisk together, bottle and label."
+      ],
+      "notes": "Batch size from the drinks costing workbook (Prep Recipes sheet)."
     },
     {
       "id": "ing_watermelon-elderflower-mixer",
       "name": "Watermelon elderflower mixer",
       "unit": "ml",
-      "packSize": 950,
-      "packPrice": 3.715302,
-      "supplier": "House-made (prep recipe)",
-      "notes": "House-made batch: 916 g Watermelon (fresh, juiced) + 15 ml Monin elderflower syrup + 4 ml Lemon syrup + 15 ml Simple syrup (1:1) = 950 ml. Method: Juice and strain watermelon, add syrups, stir, bottle and label. Shelf life: 1 day, chilled. Batch cost uses the ingredient prices above as of Sep 2026; update this pack price if those change."
+      "lines": [
+        {
+          "ingredientId": "ing_watermelon-fresh-juiced",
+          "quantity": 916
+        },
+        {
+          "ingredientId": "ing_monin-elderflower-syrup",
+          "quantity": 15
+        },
+        {
+          "ingredientId": "ing_lemon-syrup",
+          "quantity": 4
+        },
+        {
+          "ingredientId": "ing_simple-syrup-1-1",
+          "quantity": 15
+        }
+      ],
+      "batchYield": 0,
+      "shelfLife": "1 day, chilled",
+      "steps": [
+        "Juice and strain watermelon, add syrups, stir, bottle and label."
+      ],
+      "notes": "Batch size from the drinks costing workbook (Prep Recipes sheet). The workbook notes that 916 g watermelon juice is as written in the original recipe; check whether it should be 91.6 g."
     },
     {
       "id": "ing_pina-colada-mixer",
       "name": "Pina colada mixer",
       "unit": "ml",
-      "packSize": 135,
-      "packPrice": 0.901,
-      "supplier": "House-made (prep recipe)",
-      "notes": "House-made batch: 30 g Pineapple (fresh, juiced) + 50 ml RTD coconut water + 15 ml Lime juice (bottled) + 40 ml Simple syrup (1:1) = 135 ml. Method: Combine, stir, bottle and label. Shelf life: 2 days, chilled. Batch cost uses the ingredient prices above as of Sep 2026; update this pack price if those change."
+      "lines": [
+        {
+          "ingredientId": "ing_pineapple-fresh-juiced",
+          "quantity": 30
+        },
+        {
+          "ingredientId": "ing_rtd-coconut-water",
+          "quantity": 50
+        },
+        {
+          "ingredientId": "ing_lime-juice-bottled",
+          "quantity": 15
+        },
+        {
+          "ingredientId": "ing_simple-syrup-1-1",
+          "quantity": 40
+        }
+      ],
+      "batchYield": 0,
+      "shelfLife": "2 days, chilled",
+      "steps": [
+        "Combine, stir, bottle and label."
+      ],
+      "notes": "Batch size from the drinks costing workbook (Prep Recipes sheet)."
     },
     {
       "id": "ing_limeade-combo",
       "name": "Limeade combo",
       "unit": "ml",
-      "packSize": 492.5,
-      "packPrice": 2.847,
-      "supplier": "House-made (prep recipe)",
-      "notes": "House-made batch: 180 ml Lime juice (bottled) + 300 ml Simple syrup (1:1) + 12.5 g Salt = 492.5 ml. Method: Dissolve salt in lime juice, add syrup, stir, bottle and label. Shelf life: 5 days, chilled. Batch cost uses the ingredient prices above as of Sep 2026; update this pack price if those change."
+      "lines": [
+        {
+          "ingredientId": "ing_lime-juice-bottled",
+          "quantity": 180
+        },
+        {
+          "ingredientId": "ing_simple-syrup-1-1",
+          "quantity": 300
+        },
+        {
+          "ingredientId": "ing_salt",
+          "quantity": 12.5
+        }
+      ],
+      "batchYield": 0,
+      "shelfLife": "5 days, chilled",
+      "steps": [
+        "Dissolve salt in lime juice, add syrup, stir, bottle and label."
+      ],
+      "notes": "Batch size from the drinks costing workbook (Prep Recipes sheet)."
     }
   ],
   "drinks": [

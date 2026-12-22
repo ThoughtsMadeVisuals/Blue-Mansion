@@ -1,12 +1,13 @@
 import React, { useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight, FileDown, X } from 'lucide-react';
-import type { Drink } from '../../utils/drinkCosting';
+import type { Drink, Ingredient, Mixer } from '../../utils/drinkCosting';
+import { usedIds } from '../../utils/drinkCosting';
 import type { PdfOptions, PriceListOption } from '../../utils/drinkPdf';
 
 interface DownloadPdfDialogProps {
   drinks: Drink[];
-  /** How many ingredients are in the list, for the page estimate */
-  ingredientCount: number;
+  mixers: Mixer[];
+  ingredients: Ingredient[];
   /** Drinks ticked when the window opens */
   initialSelection: string[];
   onDownload: (options: PdfOptions) => void;
@@ -39,12 +40,21 @@ const CategoryBox: React.FC<{ checked: boolean; some: boolean; label: string; on
 
 export const DownloadPdfDialog: React.FC<DownloadPdfDialogProps> = ({
   drinks,
-  ingredientCount,
+  mixers,
+  ingredients,
   initialSelection,
   onDownload,
   onClose,
 }) => {
   const [selected, setSelected] = useState<Set<string>>(() => new Set(initialSelection));
+  // All mixers when every drink is ticked, otherwise the ones the ticked drinks use
+  const [selectedMixers, setSelectedMixers] = useState<Set<string>>(() => {
+    if (initialSelection.length === drinks.length) return new Set(mixers.map((m) => m.id));
+    const picked = drinks.filter((d) => initialSelection.includes(d.id));
+    const used = usedIds(picked, [], mixers);
+    return new Set(mixers.filter((m) => used.has(m.id)).map((m) => m.id));
+  });
+  const [mixersOpen, setMixersOpen] = useState(false);
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [summary, setSummary] = useState(true);
   const [priceList, setPriceList] = useState<PriceListOption>('used');
@@ -85,22 +95,42 @@ export const DownloadPdfDialog: React.FC<DownloadPdfDialogProps> = ({
       return next;
     });
 
+  const toggleMixer = (id: string) =>
+    setSelectedMixers((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  const sortedMixers = useMemo(() => [...mixers].sort((a, b) => a.name.localeCompare(b.name)), [mixers]);
+  const pickedDrinks = drinks.filter((d) => selected.has(d.id));
+  const pickedMixers = mixers.filter((m) => selectedMixers.has(m.id));
+  const tickUsedMixers = () => {
+    const used = usedIds(pickedDrinks, [], mixers);
+    setSelectedMixers(new Set(mixers.filter((m) => used.has(m.id)).map((m) => m.id)));
+  };
+
   const count = selected.size;
+  const mixerCount = pickedMixers.length;
   const fullCategories = groups.filter(([, list]) => list.every((d) => selected.has(d.id))).map(([c]) => c);
   const onlyWholeCategories =
     fullCategories.length > 0 &&
     fullCategories.reduce((n, c) => n + (groups.find(([g]) => g === c)?.[1].length ?? 0), 0) === count;
   const label = count === drinks.length ? undefined : onlyWholeCategories ? fullCategories.join(' ') : undefined;
-  const usedIngredients = new Set(
-    drinks.filter((d) => selected.has(d.id)).flatMap((d) => d.lines.map((l) => l.ingredientId))
-  ).size;
-  const listed = priceList === 'all' ? ingredientCount : priceList === 'used' ? usedIngredients : 0;
+  const used = usedIds(pickedDrinks, pickedMixers, mixers);
+  const usedIngredients = ingredients.filter((i) => used.has(i.id)).length;
+  const listed = priceList === 'all' ? ingredients.length : priceList === 'used' ? usedIngredients : 0;
   // About 30 rows fit on a page of the summary or price list
-  const pages = (summary && count > 0 ? Math.ceil(count / 30) : 0) + count + Math.ceil(listed / 30);
+  const pages =
+    (summary && count + mixerCount > 0 ? Math.ceil((count + mixerCount) / 30) : 0) +
+    count +
+    mixerCount +
+    Math.ceil(listed / 30);
 
   const download = () =>
     onDownload({
-      drinkIds: drinks.filter((d) => selected.has(d.id)).map((d) => d.id),
+      drinkIds: pickedDrinks.map((d) => d.id),
+      mixerIds: pickedMixers.map((m) => m.id),
       summary,
       priceList,
       label,
@@ -134,14 +164,20 @@ export const DownloadPdfDialog: React.FC<DownloadPdfDialogProps> = ({
                 <button
                   type="button"
                   className="font-medium text-indigo-700 hover:underline cursor-pointer"
-                  onClick={() => setSelected(new Set(drinks.map((d) => d.id)))}
+                  onClick={() => {
+                    setSelected(new Set(drinks.map((d) => d.id)));
+                    setSelectedMixers(new Set(mixers.map((m) => m.id)));
+                  }}
                 >
                   Select all
                 </button>
                 <button
                   type="button"
                   className="font-medium text-slate-600 hover:underline cursor-pointer"
-                  onClick={() => setSelected(new Set())}
+                  onClick={() => {
+                    setSelected(new Set());
+                    setSelectedMixers(new Set());
+                  }}
                 >
                   Clear
                 </button>
@@ -201,6 +237,66 @@ export const DownloadPdfDialog: React.FC<DownloadPdfDialogProps> = ({
             </ul>
           </div>
 
+          {mixers.length > 0 && (
+            <div>
+              <div className="mb-2 flex items-center justify-between">
+                <span className="text-sm font-semibold text-slate-900">House-made mixers to include</span>
+                <button
+                  type="button"
+                  className="text-xs font-medium text-indigo-700 hover:underline cursor-pointer"
+                  onClick={tickUsedMixers}
+                >
+                  Only the ones these drinks use
+                </button>
+              </div>
+              <div className="rounded-xl border border-slate-200">
+                <div className="flex items-center gap-2 px-3 py-2">
+                  <CategoryBox
+                    checked={mixerCount === mixers.length}
+                    some={mixerCount > 0}
+                    label="All mixers"
+                    onChange={() =>
+                      setSelectedMixers(
+                        mixerCount === mixers.length ? new Set() : new Set(mixers.map((m) => m.id))
+                      )
+                    }
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setMixersOpen((v) => !v)}
+                    aria-expanded={mixersOpen}
+                    className="flex flex-1 items-center justify-between gap-2 text-left text-sm cursor-pointer"
+                  >
+                    <span className="flex items-center gap-1 font-medium text-slate-900">
+                      {mixersOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+                      Mixer SOPs
+                    </span>
+                    <span className="text-xs tabular-nums text-slate-500">
+                      {mixerCount} of {mixers.length}
+                    </span>
+                  </button>
+                </div>
+                {mixersOpen && (
+                  <ul className="max-h-48 overflow-y-auto pb-2 pl-11 pr-3">
+                    {sortedMixers.map((m) => (
+                      <li key={m.id}>
+                        <label className="flex cursor-pointer items-center gap-2 py-1 text-sm text-slate-700">
+                          <input
+                            type="checkbox"
+                            className="h-4 w-4 cursor-pointer accent-indigo-600"
+                            checked={selectedMixers.has(m.id)}
+                            onChange={() => toggleMixer(m.id)}
+                          />
+                          {m.name}
+                        </label>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </div>
+          )}
+
           <div className="space-y-3">
             <span className="text-sm font-semibold text-slate-900">Also include</span>
             <label className="flex cursor-pointer items-center gap-2 text-sm text-slate-700">
@@ -217,7 +313,7 @@ export const DownloadPdfDialog: React.FC<DownloadPdfDialogProps> = ({
               <div className="flex flex-wrap gap-x-4 gap-y-1 pl-1">
                 {(
                   [
-                    ['used', 'Only what these drinks use'],
+                    ['used', 'Only what these drinks and mixers use'],
                     ['all', 'All ingredients'],
                     ['none', 'None'],
                   ] as const
@@ -240,7 +336,14 @@ export const DownloadPdfDialog: React.FC<DownloadPdfDialogProps> = ({
 
         <div className="flex items-center justify-between gap-3 border-t border-slate-200 px-5 py-3">
           <span className="text-xs text-slate-600">
-            {count === 0 ? 'Tick at least one drink.' : `${count} drink${count === 1 ? '' : 's'} · about ${pages} page${pages === 1 ? '' : 's'}`}
+            {count + mixerCount === 0
+              ? 'Tick at least one drink or mixer.'
+              : `${[
+                  count && `${count} drink${count === 1 ? '' : 's'}`,
+                  mixerCount && `${mixerCount} mixer${mixerCount === 1 ? '' : 's'}`,
+                ]
+                  .filter(Boolean)
+                  .join(' + ')} · about ${pages} page${pages === 1 ? '' : 's'}`}
           </span>
           <div className="flex gap-2">
             <button
@@ -252,7 +355,7 @@ export const DownloadPdfDialog: React.FC<DownloadPdfDialogProps> = ({
             </button>
             <button
               type="button"
-              disabled={count === 0}
+              disabled={count + mixerCount === 0}
               onClick={download}
               className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-1.5 text-sm font-semibold text-white hover:bg-indigo-700 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
             >

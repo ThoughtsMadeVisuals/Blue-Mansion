@@ -15,6 +15,7 @@ import {
 import type { Drink, DrinkBook } from '../../utils/drinkCosting';
 import {
   costDrink,
+  costIndex,
   emptyDrink,
   formatPct,
   formatQty,
@@ -28,10 +29,12 @@ import {
   sanitizeBook,
   saveDrinkBook,
   targetFor,
+  upgradeHouseMixers,
 } from '../../utils/drinkCosting';
 import { formatRM } from '../../utils/formatters';
 import { IngredientsPanel } from './IngredientsPanel';
 import { DrinkEditor } from './DrinkEditor';
+import { MixersPanel } from './MixersPanel';
 import { DownloadPdfDialog } from './DownloadPdfDialog';
 import type { PdfOptions } from '../../utils/drinkPdf';
 
@@ -54,7 +57,7 @@ export const DrinksSopPage: React.FC<DrinksSopPageProps> = ({ onNotice }) => {
   const warnedRef = useRef(false);
   // First visit (or nothing keyed in yet): start from the Blue Mansion menu drinks
   const [loadingMenu, setLoadingMenu] = useState(
-    () => !hasSavedDrinkBook() || (book.drinks.length === 0 && book.ingredients.length === 0)
+    () => !hasSavedDrinkBook() || (book.drinks.length === 0 && book.ingredients.length === 0 && book.mixers.length === 0)
   );
 
   useEffect(() => {
@@ -66,7 +69,7 @@ export const DrinksSopPage: React.FC<DrinksSopPageProps> = ({ onNotice }) => {
         setBook(sanitizeBook(BLUE_MANSION_DRINKS));
         onNotice(
           'info',
-          `Loaded the ${BLUE_MANSION_DRINKS.drinks.length} Blue Mansion menu drinks and ${BLUE_MANSION_DRINKS.ingredients.length} ingredients from the drinks costing workbook (prices from the September 2026 inventory). Edit anything below.`
+          `Loaded the ${BLUE_MANSION_DRINKS.drinks.length} Blue Mansion menu drinks, ${BLUE_MANSION_DRINKS.mixers.length} house-made mixers and ${BLUE_MANSION_DRINKS.ingredients.length} ingredients from the drinks costing workbook (prices from the September 2026 inventory). Edit anything below.`
         );
       })
       .catch(() => onNotice('error', 'Could not load the Blue Mansion menu drinks.'))
@@ -81,15 +84,29 @@ export const DrinksSopPage: React.FC<DrinksSopPageProps> = ({ onNotice }) => {
   useEffect(() => {
     if (loadingMenu || cleanedRef.current) return;
     cleanedRef.current = true;
-    if (!book.drinks.some((d) => d.id.startsWith('drk_'))) return;
+    const imported = book.drinks.some((d) => d.id.startsWith('drk_'));
+    // Mixers imported before they had their own recipes are ingredients with a fixed price
+    const frozenMixers = book.ingredients.some((i) => i.supplier === 'House-made (prep recipe)');
+    if (!imported && !frozenMixers) return;
     let active = true;
-    import('../../data/blueMansionDrinks').then(({ REMOVED_MENU_DRINK_IDS, REMOVED_MENU_INGREDIENT_IDS }) => {
-      if (!active) return;
-      setBook((prev) => {
-        const r = removeRetired(prev, REMOVED_MENU_DRINK_IDS, REMOVED_MENU_INGREDIENT_IDS);
-        return r.removedDrinks || r.removedIngredients ? r.book : prev;
-      });
-    });
+    import('../../data/blueMansionDrinks').then(
+      ({ BLUE_MANSION_DRINKS, REMOVED_MENU_DRINK_IDS, REMOVED_MENU_INGREDIENT_IDS }) => {
+        if (!active) return;
+        let converted = 0;
+        setBook((prev) => {
+          const r = removeRetired(prev, REMOVED_MENU_DRINK_IDS, REMOVED_MENU_INGREDIENT_IDS);
+          const u = upgradeHouseMixers(r.book, sanitizeBook(BLUE_MANSION_DRINKS));
+          converted = u.converted;
+          return r.removedDrinks || r.removedIngredients || u.converted ? u.book : prev;
+        });
+        if (converted) {
+          onNotice(
+            'info',
+            `Moved ${converted} house-made mixers into their own section with their recipes and SOPs. Their cost now follows the ingredient prices.`
+          );
+        }
+      }
+    );
     return () => {
       active = false;
       cleanedRef.current = false;
@@ -119,9 +136,10 @@ export const DrinksSopPage: React.FC<DrinksSopPageProps> = ({ onNotice }) => {
       .sort((a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name));
   }, [book.drinks, query, category]);
 
+  const index = useMemo(() => costIndex(book.ingredients, book.mixers), [book.ingredients, book.mixers]);
   const costings = useMemo(
-    () => new Map(book.drinks.map((d) => [d.id, costDrink(d, book.ingredients)])),
-    [book.drinks, book.ingredients]
+    () => new Map(book.drinks.map((d) => [d.id, costDrink(d, index)])),
+    [book.drinks, index]
   );
 
   const priced = book.drinks.filter((d) => costings.get(d.id)!.sellingPrice > 0);
@@ -134,16 +152,16 @@ export const DrinksSopPage: React.FC<DrinksSopPageProps> = ({ onNotice }) => {
     try {
       const { BLUE_MANSION_DRINKS } = await import('../../data/blueMansionDrinks');
       const r = mergeBooks(book, sanitizeBook(BLUE_MANSION_DRINKS));
-      if (r.addedDrinks === 0 && r.addedIngredients === 0) {
+      if (r.addedDrinks === 0 && r.addedIngredients === 0 && r.addedMixers === 0) {
         onNotice('info', 'All the Blue Mansion menu drinks are already in your list.');
         return;
       }
       const ok = window.confirm(
-        `Add ${r.addedDrinks} menu drinks and ${r.addedIngredients} ingredients from the drinks costing workbook?\n\nNothing you have already keyed in is changed: drinks and ingredients with the same name are kept as they are${r.skippedDrinks.length ? ` (${r.skippedDrinks.length} drinks skipped)` : ''}.`
+        `Add ${r.addedDrinks} menu drinks, ${r.addedMixers} mixers and ${r.addedIngredients} ingredients from the drinks costing workbook?\n\nNothing you have already keyed in is changed: drinks, mixers and ingredients with the same name are kept as they are${r.skippedDrinks.length ? ` (${r.skippedDrinks.length} drinks skipped)` : ''}.`
       );
       if (!ok) return;
       setBook(r.book);
-      onNotice('info', `Added ${r.addedDrinks} drinks and ${r.addedIngredients} ingredients.`);
+      onNotice('info', `Added ${r.addedDrinks} drinks, ${r.addedMixers} mixers and ${r.addedIngredients} ingredients.`);
     } catch {
       onNotice('error', 'Could not load the Blue Mansion menu drinks.');
     }
@@ -209,15 +227,17 @@ export const DrinksSopPage: React.FC<DrinksSopPageProps> = ({ onNotice }) => {
   const restore = async (file: File) => {
     try {
       const restored = sanitizeBook(JSON.parse(await file.text()));
-      if (restored.ingredients.length === 0 && restored.drinks.length === 0) {
+      if (restored.ingredients.length === 0 && restored.drinks.length === 0 && restored.mixers.length === 0) {
         onNotice('error', `"${file.name}" has no drinks or ingredients in it.`);
         return;
       }
-      const msg = `Replace your current ${book.drinks.length} drinks and ${book.ingredients.length} ingredients with the ${restored.drinks.length} drinks and ${restored.ingredients.length} ingredients in "${file.name}"?`;
+      const count = (b: DrinkBook) =>
+        `${b.drinks.length} drinks, ${b.mixers.length} mixers and ${b.ingredients.length} ingredients`;
+      const msg = `Replace your current ${count(book)} with the ${count(restored)} in "${file.name}"?`;
       if (!window.confirm(msg)) return;
       setBook(restored);
       setTargetInput(String(Math.round(restored.targetCostPct * 100)));
-      onNotice('info', `Restored ${restored.drinks.length} drinks and ${restored.ingredients.length} ingredients.`);
+      onNotice('info', `Restored ${count(restored)}.`);
     } catch {
       onNotice('error', `"${file.name}" is not a drinks backup file.`);
     }
@@ -262,7 +282,7 @@ export const DrinksSopPage: React.FC<DrinksSopPageProps> = ({ onNotice }) => {
           />
           <button
             type="button"
-            disabled={book.drinks.length === 0}
+            disabled={book.drinks.length === 0 && book.mixers.length === 0}
             onClick={() => setPdfOpen(true)}
             className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
           >
@@ -278,7 +298,12 @@ export const DrinksSopPage: React.FC<DrinksSopPageProps> = ({ onNotice }) => {
         </div>
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
           <div className="text-[11px] font-medium uppercase tracking-wide text-slate-500">Ingredients</div>
-          <div className="mt-1 text-2xl font-bold tabular-nums text-slate-900">{book.ingredients.length}</div>
+          <div className="mt-1 text-2xl font-bold tabular-nums text-slate-900">
+            {book.ingredients.length}
+            <span className="ml-1 text-xs font-medium text-slate-500">
+              + {book.mixers.length} mixer{book.mixers.length === 1 ? '' : 's'}
+            </span>
+          </div>
         </div>
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
           <div className="text-[11px] font-medium uppercase tracking-wide text-slate-500">Average cost %</div>
@@ -311,10 +336,20 @@ export const DrinksSopPage: React.FC<DrinksSopPageProps> = ({ onNotice }) => {
       <IngredientsPanel
         ingredients={book.ingredients}
         drinks={book.drinks}
+        mixers={book.mixers}
         onChange={(ingredients) => setBook((prev) => ({ ...prev, ingredients }))}
       />
 
-      <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+      <MixersPanel
+        mixers={book.mixers}
+        ingredients={book.ingredients}
+        drinks={book.drinks}
+        index={index}
+        onChange={(mixers) => setBook((prev) => ({ ...prev, mixers }))}
+        onPdf={(id) => void downloadPdf({ drinkIds: [], mixerIds: [id], summary: false, priceList: 'none' })}
+      />
+
+      <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm" aria-label="Drinks">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Martini className="h-4 w-4 text-slate-600" />
@@ -467,7 +502,10 @@ export const DrinksSopPage: React.FC<DrinksSopPageProps> = ({ onNotice }) => {
                               <tbody className="divide-y divide-slate-100">
                                 {c.lines.map((l, i) => (
                                   <tr key={i} className={l.missing ? 'text-amber-700' : ''}>
-                                    <td className="px-3 py-1.5">{l.name}</td>
+                                    <td className="px-3 py-1.5">
+                                      {l.name}
+                                      {l.mixer && <span className="ml-1 text-[10px] text-indigo-600">mixer</span>}
+                                    </td>
                                     <td className="px-3 py-1.5 text-right tabular-nums">{formatQty(l.quantity, l.unit)}</td>
                                     <td className="px-3 py-1.5 text-right tabular-nums text-slate-500">
                                       {l.missing ? '—' : formatUnitCost(l.costPerUnit, l.unit)}
@@ -528,7 +566,8 @@ export const DrinksSopPage: React.FC<DrinksSopPageProps> = ({ onNotice }) => {
       {pdfOpen && (
         <DownloadPdfDialog
           drinks={book.drinks}
-          ingredientCount={book.ingredients.length}
+          mixers={book.mixers}
+          ingredients={book.ingredients}
           initialSelection={
             category || query.trim() ? visible.map((d) => d.id) : book.drinks.map((d) => d.id)
           }
@@ -545,6 +584,7 @@ export const DrinksSopPage: React.FC<DrinksSopPageProps> = ({ onNotice }) => {
           drink={editing.drink}
           isNew={editing.isNew}
           ingredients={book.ingredients}
+          mixers={book.mixers}
           categories={categories}
           existingNames={book.drinks.filter((d) => d.id !== editing.drink.id).map((d) => d.name)}
           targetCostPct={book.targetCostPct}
